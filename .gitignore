@@ -23,3 +23,10 @@ Backend/.appointment-meta.json
 *.seed
 *.pid.lock
 .DS_Store
+
+# Stray Sprint / Plan Markdown Docs (keep core documentation)
+*.md
+!README.md
+!ARCHITECTURE.md
+!Frontend/README.md
+!Backend/README.md
