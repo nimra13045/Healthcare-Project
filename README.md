@@ -83,7 +83,6 @@ npm run dev
 ---
 
 ## Deployment
-
-- **Frontend:** Vercel (`Frontend/` root directory)
-- **Backend:** Railway (`Backend/` root directory)
-- **Live Backend URL:** `https://healthcare-project-production-cace.up.railway.app`
+- **Frontend:** Vercel (`Frontend/` root directory) — `https://healthcare-project-omega.vercel.app`
+- **Backend:** Render (`Backend/` root directory, Free Web Service)
+- **Database:** PostgreSQL
