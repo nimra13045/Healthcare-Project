@@ -1,0 +1,28 @@
+# Dashboard analytics — plan only
+
+No analytics code, dependency installation, database access or UI redesign in this step.
+
+## Audit and proposed metrics
+
+| Role | Reuse now | Meaningful metrics / optional chart | Required backend work |
+| --- | --- | --- | --- |
+| Admin | `/admin/users`, `/admin/doctors`, `/admin/internships`; existing admin dashboard and `InternshipManagement` | Users by role, pending doctor/internship reviews; monthly registrations and application counts when enough data exists | Admin-only aggregate endpoint. Current appointment/internship overview arrays include unconnected empty state; those are not verified zero totals. Avoid downloading all user emails to count users. |
+| Doctor | `/doctors/me`, `/appointments/doctor`, existing DoctorWorkspace/dashboard | Own upcoming/pending/completed appointments, distinct patients served; optional weekly appointments bar chart | Counts and date buckets filtered by JWT doctor ID. Distinct patients is not appointment count; no revenue/payments metric without actual payment records. |
+| Patient | AccountProfile, PatientDashboard, `/appointments/my-appointments` | Own upcoming/pending/completed appointments and next visit | Reuse existing list for displayed records; add server totals if pagination is introduced. Prefer cards and timeline over a graph for sparse personal activity. |
+| Student | `/internships/my-applications`, student dashboard and ParticipationPanel | Own Pending/Accepted/Rejected applications, real participation stages; optional monthly application bars | JWT student-scoped aggregates. Accepted does not mean completed; do not fabricate CV-match scores or internship hours. |
+| Organization | `/internships/mine`, `/:id/applicants`, InternshipManagement and ParticipationPanel | Own Draft/Pending/Approved/Rejected postings; pending applicants, accepted/rejected decisions, occupied seats | One organization-scoped aggregate query, not one API call per posting. Existing overview arrays start empty and are not wired to these totals. Do not show hospital appointment/doctor counts without an authorized relation/API. |
+
+Inspected source: `Backend/src/admin/admin.controller.ts`, `Backend/src/internships/workflow.service.ts`, `Backend/src/appointments/appointment.controller.ts`, `Frontend/components/auth/AccountProfile.tsx`, PatientDashboard, DoctorWorkspace and the existing five dashboard pages. Internship lists are capped at 200, so frontend list lengths must never be labelled global totals.
+
+## Smallest implementation proposal
+
+- Add one authenticated `GET /dashboard/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD` route with explicit five-role dispatch. Identity comes only from verified JWT. No client-supplied owner/user ID. Admin branch alone may aggregate globally; other branches add SQL ownership predicates before grouping. Organization joins applications to its own internships. No CV/contact/name/email data in metric responses.
+- Validate inclusive date range, cap at 366 days, use parameterized PostgreSQL aggregates and Asia/Karachi boundaries. Use half-open timestamp windows; appointment schedule dates and application submission dates must not be mixed. Define each metric's date basis and status vocabulary in response/documentation.
+- Return `{asOf, range, totals, series, availability}`. A failed/unavailable metric is `null` with availability state, never fake zero. Zero-filled calendar buckets are allowed only after a successful authoritative aggregate. No historical status-transition graph where the schema only stores current status.
+- Reuse existing MUI Cards, Grid/Stack, typography, sidebar and `sx`; theme #07998F / #15384B / #F8FBFC. Small KPI row, actionable next items, at most one useful chart per role. Responsive 1/2/4-column layout; 240–300px chart panels. No dashboard replacement.
+- Recommend **Recharts**, loaded only in a small `'use client'` chart component, with named chart imports and lazy loading. Use a responsive BarChart for counts, LineChart only for meaningful time series. It provides responsive sizing and accessibility support; still measure the actual bundle before adopting it as the lightweight option. No dependency installed now. References: [responsive sizing](https://recharts.github.io/en-US/guide/sizes/), [accessibility](https://github.com/recharts/recharts/blob/main/storybook/stories/API/Accessibility.mdx), [installation](https://recharts.github.io/en-US/guide/installation/).
+- Use chart text summaries / accessible table fallback, keyboard focus, readable contrast and reduced-motion settings. Suppress graphs for fewer than two meaningful buckets; show honest cards/empty states instead. Avoid pie charts for one or two records.
+- Skeleton on first load, scoped error with Retry, honest no-data state, explicit Refresh, last-updated timestamp and request cancellation. Refresh after relevant confirmed mutations; no arbitrary polling. Authentication failures follow existing logout/expired-session handling. Private no-store responses; never cache across users.
+- Tests after approval: role/ownership isolation, unauthorized ID attempts, zero vs error, timezone boundaries, status definitions, capped-list vs true totals, responsive/loading/error/refresh states. Use mocks first; any local writes/browser workflow tests need separate approval.
+
+Implementation order after approval: Organization and Student aggregates first; Patient/Doctor reuse next; Admin aggregate last. No new schema is currently needed for these proposed metrics. Appointment revenue, reviews, notifications and inferred completion metrics remain excluded.

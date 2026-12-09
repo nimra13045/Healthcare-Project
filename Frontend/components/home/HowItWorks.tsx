@@ -44,7 +44,7 @@ export default function HowItWorks() {
             — SIMPLE & EASY
           </Typography>
           <Typography variant="h3"  sx={{fontWeight :800, color:"#15384B" ,mt:1}}>
-            How HealthConnect AI Works
+            How MedBridge AI Works
           </Typography>
           <Typography variant="body1" sx ={{color:"#507283",mt:1}} >
             Get quality healthcare in just a few simple steps.

@@ -1,15 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
-import ts from 'typescript';
-
-const source = readFileSync(new URL('../lib/auth-api.ts', import.meta.url), 'utf8');
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+import { loadAuth } from './auth-test-utils.mjs';
 function load(fetch, api = 'http://localhost:3001/') {
-  const context = { exports: {}, process: { env: { NODE_ENV: 'development', NEXT_PUBLIC_API_URL: api } }, window: { location: { origin: 'http://localhost:3000' } }, URL, fetch };
-  vm.runInNewContext(compiled, context);
-  return context.exports;
+  return loadAuth({ fetch, api }).api;
 }
 
 test('uses backend port and preserves a genuine invalid-credentials response', async () => {

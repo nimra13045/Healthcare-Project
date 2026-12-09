@@ -44,7 +44,7 @@ export default function CommunitySection() {
 
       <Snackbar open={snackbarOpen} autoHideDuration={4000} onClose={() => setSnackbarOpen(false)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
         <Alert severity="success" sx={{ backgroundColor: "#07998F", color: "#fff", fontWeight: 600 }}>
-          Welcome to HealthConnect AI Community Forums!
+          Welcome to MedBridge AI Community Forums!
         </Alert>
       </Snackbar>
     </Box>

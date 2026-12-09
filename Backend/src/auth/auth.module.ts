@@ -7,6 +7,7 @@ import { AuthService } from './auth.service.js';
 import { AuthController } from './auth.controller.js';
 import { User } from '../users/user.entity.js';
 import { JwtStrategy } from './jwt.strategy.js';
+import { requireJwtSecret } from './jwt.config.js';
 
 @Module({
   imports: [
@@ -16,7 +17,7 @@ import { JwtStrategy } from './jwt.strategy.js';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
-        secret: configService.get<string>('JWT_SECRET'),
+        secret: requireJwtSecret(configService),
         signOptions: { expiresIn: '1d' },
       }),
     }),

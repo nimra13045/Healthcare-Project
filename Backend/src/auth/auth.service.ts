@@ -1,3 +1,6 @@
+import { registrationName } from './registration-name.js';
+import { organizationCategory } from '../users/organization-category.js';
+import { localBrowserMode } from '../database/local-browser.js';
 import { Injectable, UnauthorizedException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -6,16 +9,19 @@ import * as bcrypt from 'bcrypt';
 import nodemailer from 'nodemailer';
 import { createHmac } from 'node:crypto';
 import { User, UserRole } from '../users/user.entity.js';
+import { profileInput } from '../doctors/doctor-profile.js';
+import { emailAddress, oneOf, text, requestObject } from '../security/validation.js';
 
 @Injectable()
 export class AuthService {
-  private transporter: nodemailer.Transporter;
+  private transporter: nodemailer.Transporter | undefined;
 
   constructor(
     @InjectRepository(User)
     private userRepository: Repository<User>,
     private jwtService: JwtService,
   ) {
+    if (localBrowserMode(process.env)) return;
     // Nodemailer Transporter Setup
     this.transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
@@ -31,7 +37,15 @@ export class AuthService {
     });
   }
 
-  async register(email: string, pass: string, role?: UserRole) {
+  async register(email: string, pass: string, role?: UserRole, profile?: unknown) {
+    email = emailAddress(email);
+    text(pass, 'password');
+    // Keep existing password contracts; reset-password retains its stronger policy.
+    const publicRole = oneOf(role === undefined ? UserRole.STUDENT : role,
+      [UserRole.PATIENT, UserRole.DOCTOR, UserRole.STUDENT, UserRole.ORGANIZATION], 'role');
+    const doctorProfile = publicRole === UserRole.DOCTOR ? profileInput(profile, true) : registrationName(profile);
+    const category = publicRole === UserRole.ORGANIZATION && profile && typeof profile === 'object' && 'organizationCategory' in profile
+      ? { organizationCategory: organizationCategory(profile.organizationCategory) } : {};
     const existingUser = await this.userRepository.findOne({ where: { email } });
     if (existingUser) {
       throw new BadRequestException('User already exists');
@@ -39,9 +53,12 @@ export class AuthService {
 
     const hashedPassword = await bcrypt.hash(pass, 10);
     const newUser = this.userRepository.create({
+      ...doctorProfile,
+      ...category,
+      ...(publicRole === UserRole.DOCTOR ? { isVerified: false, isTopDoctor: false } : {}),
       email,
       password: hashedPassword,
-      role: role || UserRole.STUDENT,
+      role: publicRole,
     });
 
     await this.userRepository.save(newUser);
@@ -49,6 +66,8 @@ export class AuthService {
   }
 
   async login(email: string, pass: string) {
+    email = emailAddress(email);
+    text(pass, 'password');
     const user = await this.userRepository.findOne({ where: { email } });
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
@@ -66,44 +85,81 @@ export class AuthService {
     };
   }
 
+  async ownProfile(userId: string, role: UserRole) {
+    const user = await this.userRepository.findOne({
+      where: { id: userId },
+      select: { id: true, name: true, email: true, role: true, createdAt: true, ...(role === UserRole.ORGANIZATION ? { organizationCategory: true } : {}) },
+    });
+    if (!user || user.role !== role) throw new UnauthorizedException('Please sign in again.');
+    return { id: user.id, name: user.name, email: user.email, role: user.role, createdAt: user.createdAt, ...(role === UserRole.ORGANIZATION ? { organizationCategory: user.organizationCategory } : {}) };
+  }
+
   private resetSecret(passwordHash: string): string {
     const secret = process.env.JWT_SECRET;
-    if (!secret) throw new ServiceUnavailableException('Password recovery is not configured.');
+    if (!secret?.trim()) throw new ServiceUnavailableException('Password recovery is not configured.');
     // A different signing key prevents reset links from being used as login tokens.
     // Changing the stored password invalidates all previously issued reset links.
     return createHmac('sha256', secret).update('password-reset:').update(passwordHash).digest('hex');
+  }
+
+  async updateOwnProfile(userId: string, role: UserRole, input: unknown) {
+    const body = requestObject(input);
+    if (role === UserRole.DOCTOR) throw new BadRequestException('Use the doctor profile editor for credential review safeguards.');
+    if (Object.keys(body).some(key => key !== 'name' && !(role === UserRole.ORGANIZATION && key === 'organizationCategory')) || !Object.keys(body).length) {
+      throw new BadRequestException('Only name can be edited through this account endpoint.');
+    }
+    const changes = { ...registrationName(body), ...(role === UserRole.ORGANIZATION && body.organizationCategory !== undefined ? { organizationCategory: organizationCategory(body.organizationCategory) } : {}) };
+    return this.userRepository.manager.transaction(async manager => {
+      const users = manager.getRepository(User);
+      const user = await users.findOne({ where: { id: userId }, lock: { mode: 'pessimistic_write' } });
+      if (!user || user.role !== role) throw new UnauthorizedException('Please sign in again.');
+      await users.update({ id: userId, role }, changes);
+      return { id: user.id, name: changes.name ?? user.name, email: user.email, role: user.role, createdAt: user.createdAt, ...(role === UserRole.ORGANIZATION ? { organizationCategory: changes.organizationCategory === undefined ? user.organizationCategory : changes.organizationCategory } : {}) };
+    });
   }
 
   async forgotPassword(email: string) {
     if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       throw new BadRequestException('Please enter a valid email address.');
     }
-    const response = { message: 'If an account exists for this email, reset instructions have been sent.' };
-    const user = await this.userRepository.findOne({ where: { email: email.trim() } });
-    if (!user) return response;
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      throw new ServiceUnavailableException('Email delivery is unavailable. Please contact support.');
+    const isLocalDemo = localBrowserMode(process.env);
+    if (!this.transporter && !isLocalDemo) {
+      throw new ServiceUnavailableException('Local no-send mode: password recovery email is disabled. No email was sent.');
     }
+    const response = { message: 'If an account exists for this email, reset instructions have been sent.' };
+    const user = await this.userRepository.findOne({ where: { email: email.trim().toLowerCase() } })
+      || await this.userRepository.findOne({ where: { email: email.trim() } });
+    if (!user) return response;
 
     const resetToken = await this.jwtService.signAsync(
       { sub: user.id, purpose: 'password-reset' },
       { secret: this.resetSecret(user.password), expiresIn: '15m', algorithm: 'HS256' },
     );
+    if (isLocalDemo && (!this.transporter || !process.env.SMTP_USER || !process.env.SMTP_PASS)) {
+      return {
+        ...response,
+        demoResetUrl: `/reset-password?token=${encodeURIComponent(resetToken)}`,
+      };
+    }
+    if (!this.transporter || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+      throw new ServiceUnavailableException('Email delivery is unavailable. Please contact support.');
+    }
+
     const resetLink = new URL('/reset-password', process.env.FRONTEND_URL || 'http://localhost:3000');
     resetLink.searchParams.set('token', resetToken);
     try {
      await this.transporter.sendMail({
   from:
     process.env.SMTP_FROM ||
-    `"HealthConnect AI" <${process.env.SMTP_USER}>`,
+    `"MedBridge AI" <${process.env.SMTP_USER}>`,
 
   to: user.email,
 
-  subject: "HealthConnect AI | Password Reset Request",
+  subject: "MedBridge AI | Password Reset Request",
 
   text: `Hello,
 
-We received a request to reset your HealthConnect AI account password.
+We received a request to reset your MedBridge AI account password.
 
 Reset your password:
 ${resetLink.href}
@@ -112,13 +168,13 @@ This link expires in 15 minutes.
 
 If you did not request a password reset, you can safely ignore this email.
 
-HealthConnect AI Support`,
+MedBridge AI Support`,
 
   html: `
     <div style="background:#f4f8f9;padding:35px 15px;font-family:Arial,sans-serif;">
       <div style="max-width:520px;margin:auto;background:white;border-radius:16px;padding:32px;">
         <h2 style="color:#07998F;margin-top:0;">
-          HealthConnect AI
+          MedBridge AI
         </h2>
 
         <h3 style="color:#15384B;">
@@ -148,7 +204,7 @@ HealthConnect AI Support`,
         <hr style="border:0;border-top:1px solid #e2e8f0;margin:25px 0;" />
 
         <p style="font-size:12px;color:#94a3b8;text-align:center;">
-          HealthConnect AI — Better Care. Together.
+          MedBridge AI — Better Care. Together.
         </p>
       </div>
     </div>

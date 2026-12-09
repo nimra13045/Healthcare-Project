@@ -36,3 +36,139 @@ html {
 ::-webkit-scrollbar-thumb:hover {
   background: #056f67;
 }
+
+.MuiButton-root:not(.Mui-disabled),
+.medbridge-flow-btn {
+  position: relative !important;
+  overflow: hidden !important;
+  isolation: isolate !important;
+  transition: color 0.35s ease, border-color 0.35s ease, transform 0.2s ease, box-shadow 0.25s ease !important;
+}
+
+.MuiButton-root:not(.Mui-disabled)::before,
+.medbridge-flow-btn::before {
+  content: "" !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  transform: scaleX(0) !important;
+  transform-origin: left center !important;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+}
+
+.MuiButton-root:not(.Mui-disabled):hover::before,
+.MuiButton-root:not(.Mui-disabled):focus-visible::before,
+.MuiButton-root:not(.Mui-disabled):active::before,
+.medbridge-flow-btn:hover::before,
+.medbridge-flow-btn:focus-visible::before,
+.medbridge-flow-btn:active::before {
+  transform: scaleX(1) !important;
+}
+
+/* Contained Buttons: Deep Navy-Teal Wipe from Left to Right */
+.MuiButton-contained:not(.Mui-disabled):not(.medbridge-hero-white-btn),
+.MuiButton-contained:not(.Mui-disabled):hover,
+.MuiButton-contained:not(.Mui-disabled):focus-visible,
+.MuiButton-contained:not(.Mui-disabled):active,
+.medbridge-flow-btn,
+.medbridge-flow-btn:hover,
+.medbridge-flow-btn:focus-visible,
+.medbridge-flow-btn:active {
+  color: #FFFFFF !important;
+}
+.MuiButton-contained:not(.Mui-disabled):not(.medbridge-hero-white-btn) svg,
+.MuiButton-contained:not(.Mui-disabled):not(.medbridge-hero-white-btn) span,
+.MuiButton-contained:not(.Mui-disabled):hover svg,
+.MuiButton-contained:not(.Mui-disabled):hover span,
+.medbridge-flow-btn svg,
+.medbridge-flow-btn span,
+.medbridge-flow-btn:hover svg,
+.medbridge-flow-btn:hover span {
+  color: #FFFFFF !important;
+}
+.medbridge-hero-white-btn:not(.Mui-disabled),
+.medbridge-hero-white-btn:not(.Mui-disabled) svg,
+.medbridge-hero-white-btn:not(.Mui-disabled) span {
+  color: #07998F !important;
+}
+.medbridge-hero-white-btn:not(.Mui-disabled):hover,
+.medbridge-hero-white-btn:not(.Mui-disabled):focus-visible,
+.medbridge-hero-white-btn:not(.Mui-disabled):active,
+.medbridge-hero-white-btn:not(.Mui-disabled):hover svg,
+.medbridge-hero-white-btn:not(.Mui-disabled):hover span,
+.medbridge-hero-white-btn:not(.Mui-disabled):focus-visible svg,
+.medbridge-hero-white-btn:not(.Mui-disabled):focus-visible span,
+.medbridge-hero-white-btn:not(.Mui-disabled):active svg,
+.medbridge-hero-white-btn:not(.Mui-disabled):active span {
+  color: #FFFFFF !important;
+}
+.MuiButton-contained:not(.Mui-disabled)::before,
+.medbridge-flow-btn::before {
+  background: linear-gradient(90deg, #102A43 0%, #056660 100%) !important;
+}
+
+/* Outlined Buttons: Solid Teal Fill Wipe from Left to Right */
+.MuiButton-outlined:not(.Mui-disabled)::before {
+  background: linear-gradient(90deg, #07998F 0%, #057A72 100%) !important;
+}
+.MuiButton-outlined:not(.Mui-disabled):hover,
+.MuiButton-outlined:not(.Mui-disabled):focus-visible,
+.MuiButton-outlined:not(.Mui-disabled):active {
+  color: #FFFFFF !important;
+  border-color: #07998F !important;
+}
+.MuiButton-outlined:not(.Mui-disabled):hover svg,
+.MuiButton-outlined:not(.Mui-disabled):hover span,
+.MuiButton-outlined:not(.Mui-disabled):focus-visible svg,
+.MuiButton-outlined:not(.Mui-disabled):focus-visible span,
+.MuiButton-outlined:not(.Mui-disabled):active svg,
+.MuiButton-outlined:not(.Mui-disabled):active span {
+  color: #FFFFFF !important;
+}
+
+/* Text / Ghost Buttons: Soft Teal Tint Wipe from Left to Right */
+.MuiButton-text:not(.Mui-disabled)::before {
+  background: rgba(7, 153, 143, 0.12) !important;
+}
+.MuiButton-text:not(.Mui-disabled):hover,
+.MuiButton-text:not(.Mui-disabled):focus-visible,
+.MuiButton-text:not(.Mui-disabled):active {
+  color: #066E67 !important;
+}
+
+/* Destructive Error Buttons: Crimson Wipe */
+.MuiButton-containedError:not(.Mui-disabled)::before {
+  background: #991B1B !important;
+}
+.MuiButton-outlinedError:not(.Mui-disabled)::before {
+  background: #DC2626 !important;
+}
+.MuiButton-outlinedError:not(.Mui-disabled):hover,
+.MuiButton-outlinedError:not(.Mui-disabled):focus-visible,
+.MuiButton-outlinedError:not(.Mui-disabled):active {
+  color: #FFFFFF !important;
+  border-color: #DC2626 !important;
+}
+.MuiButton-outlinedError:not(.Mui-disabled):hover svg,
+.MuiButton-outlinedError:not(.Mui-disabled):hover span {
+  color: #FFFFFF !important;
+}
+.MuiButton-textError:not(.Mui-disabled)::before {
+  background: rgba(220, 38, 38, 0.12) !important;
+}
+.MuiButton-textError:not(.Mui-disabled):hover,
+.MuiButton-textError:not(.Mui-disabled):focus-visible,
+.MuiButton-textError:not(.Mui-disabled):active {
+  color: #991B1B !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .MuiButton-root::before,
+  .medbridge-flow-btn::before {
+    transition: none !important;
+  }
+}

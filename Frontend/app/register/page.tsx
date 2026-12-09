@@ -1,5 +1,9 @@
 
 "use client";
+import { ORGANIZATION_CATEGORIES } from "@/lib/organization-category";
+import SearchOption from "@/components/doctors/SearchOption";
+import { SPECIALIZATIONS, canonicalSpecialization } from "@/lib/doctor-search";
+import DoctorFields, { doctorFields, doctorPayload } from "@/components/doctors/DoctorFields";
 
 import { API_URL, authFetch } from "@/lib/auth-api";
 
@@ -154,26 +158,11 @@ const ROLES = [
   },
 ];
 
-const SPECIALTY_OPTIONS = [
-  "Cardiology",
-  "Dermatology",
-  "Neurology",
-  "Orthopedics",
-  "Pediatrics",
-  "Psychiatry",
-  "General Medicine",
-  "Other",
-];
+
 
 const DEGREE_OPTIONS = ["MBBS", "DPT", "Pharm-D", "Nursing", "Other"];
 
-const FACILITY_OPTIONS = [
-  "Hospital",
-  "Clinic",
-  "Pharmacy",
-  "Diagnostic Lab",
-  "Other",
-];
+const FACILITY_OPTIONS = ORGANIZATION_CATEGORIES;
 
 const fieldSx = {
   "& .MuiOutlinedInput-root": {
@@ -202,6 +191,7 @@ export default function RegisterPage() {
     Record<string, string>
   >({});
 
+  const [professional, setProfessional] = useState(doctorFields);
   const [formData, setFormData] = useState({
     fullName: "",
     email: "",
@@ -318,6 +308,8 @@ export default function RegisterPage() {
           email: formData.email.trim(),
           password: formData.password,
           role: selectedRole,
+          ...(selectedRole === "organization" ? { organizationCategory: formData.facilityType } : {}),
+          ...(selectedRole === "doctor" ? doctorPayload({ ...professional, name: formData.fullName.trim(), licenseNumber: formData.licenseNumber, specialization: canonicalSpecialization(formData.specialty) }) : {}),
         }),
       });
 
@@ -336,8 +328,6 @@ export default function RegisterPage() {
       setFormSubmitted(true);
       router.push("/login");
     } catch (error) {
-      console.error("Registration error:", error);
-
       setApiError(
         error instanceof Error
           ? error.message
@@ -678,7 +668,7 @@ export default function RegisterPage() {
                         letterSpacing: "-0.7px",
                       }}
                     >
-                      Welcome to HealthConnect AI
+                      Welcome to MedBridge AI
                     </Typography>
 
                     <Typography
@@ -950,32 +940,12 @@ export default function RegisterPage() {
                           </Grid>
 
                           <Grid size={{ xs: 12, sm: 6 }}>
-                            <FormControl fullWidth sx={fieldSx}>
-                              <Select
-                                value={formData.specialty}
-                                onChange={(event) =>
-                                  handleInputChange(
-                                    "specialty",
-                                    event.target.value
-                                  )
-                                }
-                                inputProps={{
-                                  "aria-label": "Medical specialty",
-                                }}
-                              >
-                                {SPECIALTY_OPTIONS.map((specialty) => (
-                                  <MenuItem
-                                    key={specialty}
-                                    value={specialty}
-                                  >
-                                    {specialty}
-                                  </MenuItem>
-                                ))}
-                              </Select>
-                            </FormControl>
+                            <SearchOption options={[...SPECIALIZATIONS, "Other"]} value={canonicalSpecialization(formData.specialty)} onChange={(value)=>handleInputChange("specialty",value)} label="Medical specialty" sx={fieldSx} />
                           </Grid>
                         </>
                       )}
+
+                      {selectedRole === "doctor" && <Grid size={{ xs:12 }}><DoctorFields registration values={professional} onChange={setProfessional} /></Grid>}
 
                       {selectedRole === "student" && (
                         <>
@@ -1272,7 +1242,7 @@ export default function RegisterPage() {
           fontSize: "0.78rem",
         }}
       >
-        © {new Date().getFullYear()} HealthConnect AI · Connecting care with
+        © {new Date().getFullYear()} MedBridge AI · Connecting care with
         confidence
       </Box>
     </Box>

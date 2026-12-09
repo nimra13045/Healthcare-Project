@@ -8,10 +8,7 @@ import {
   Typography,
   Button,
   TextField,
-  MenuItem,
   Card,
-  Snackbar,
-  Alert,
 } from "@mui/material";
 
 import VerifiedUserIcon from "@mui/icons-material/VerifiedUser";
@@ -27,23 +24,8 @@ import Image from "next/image";
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 
-const locations = [
-  "Lahore, Pakistan",
-  "Karachi, Pakistan",
-  "Islamabad, Pakistan",
-  "Rawalpindi, Pakistan",
-  "Faisalabad, Pakistan",
-];
-
-const specialties = [
-  "All Specializations",
-  "General Physician",
-  "Dermatologist",
-  "Cardiologist",
-  "Gynecologist",
-  "Pediatrician",
-  "Neurologist",
-];
+import SearchOption from "@/components/doctors/SearchOption";
+import { PAKISTANI_CITIES, SPECIALIZATIONS, doctorSearchUrl } from "@/lib/doctor-search";
 
 const trustItems = [
   { label: "Verified Doctors", icon: VerifiedUserIcon },
@@ -55,19 +37,12 @@ const trustItems = [
 export default function HeroSection() {
  const router = useRouter();
   const [searchTerm, setSearchTerm] = useState("");
-  const [location, setLocation] = useState("Lahore, Pakistan");
-  const [specialization, setSpecialization] = useState(
-    "All Specializations"
-  );
-  const [searchAlert, setSearchAlert] = useState(false);
+  const [location, setLocation] = useState("");
+  const [specialization, setSpecialization] = useState("");
 
   const handleSearch = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setSearchAlert(true);
-    const docSection = document.getElementById("doctors");
-    if (docSection) {
-      docSection.scrollIntoView({ behavior: "smooth" });
-    }
+    router.push(doctorSearchUrl(searchTerm, specialization, location));
   };
 
   return (
@@ -178,15 +153,15 @@ export default function HeroSection() {
                 onSubmit={handleSearch}
                 elevation={0}
                 sx={{
-                  p: { xs: 2, sm: 2 },
+                  p: { xs: 2, md: 1.5 },
                   backgroundColor: "#FFFFFF",
                   boxShadow: "0 20px 40px rgba(21, 56, 75, 0.08)",
                   borderRadius: "20px",
                   border: "1px solid rgba(7, 153, 143, 0.15)",
-                  display: "flex",
-                  flexDirection: { xs: "column", md: "row" },
-                  gap: 1.5,
-                  alignItems: "stretch",
+                  display: "grid",
+                  gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr)) auto" },
+                  gap: { xs: 1.5, md: 1 },
+                  alignItems: "center",
                 }}
               >
                 {/* Search Field */}
@@ -196,28 +171,32 @@ export default function HeroSection() {
                     alignItems: "center",
                     flex: 1.3,
                     minWidth: 0,
-                    p: "8px 12px",
+                    p: { xs: "0 12px", md: "0 6px" },
+                    height: 50,
+                    boxSizing: "border-box",
                     border: "1px solid #e2e8f0",
                     borderRadius: "12px",
                     backgroundColor: "#fafafa",
                   }}
                 >
                   <SearchOutlinedIcon
-                    sx={{ color: "#07998F", mr: 1.5, flexShrink: 0 }}
+                    sx={{ color: "#07998F", mr: {xs:1.5,md:0.5}, flexShrink: 0 }}
                   />
                   <TextField
                     fullWidth
                     variant="standard"
-                    placeholder="Search doctor, specialty..."
+                    placeholder="Search Doctor"
+                    sx={{ minWidth: 0 }}
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     slotProps={{
                       input: {
                         disableUnderline: true,
-                        sx: { fontSize: "0.9rem", color: "#15384B" },
+                        sx: { minWidth: 0, fontSize: "0.9rem", color: "#15384B", "& input": { minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } },
                       },
                       htmlInput: {
-                        "aria-label": "Search doctors, specialties or conditions",
+                        "aria-label": "Search doctors by name or specialty",
+                        suppressHydrationWarning: true,
                       },
                     }}
                   />
@@ -228,9 +207,11 @@ export default function HeroSection() {
                   sx={{
                     display: "flex",
                     alignItems: "center",
-                    flex: 1,
+                    flex: "1 1 190px",
                     minWidth: 0,
-                    p: "8px 12px",
+                    p: { xs: "0 12px", md: "0 6px" },
+                    height: 50,
+                    boxSizing: "border-box",
                     border: "1px solid #e2e8f0",
                     borderRadius: "12px",
                     backgroundColor: "#fafafa",
@@ -239,28 +220,7 @@ export default function HeroSection() {
                   <LocationOnOutlinedIcon
                     sx={{ color: "#07998F", mr: 0.5, flexShrink: 0 }}
                   />
-                  <TextField
-                    select
-                    fullWidth
-                    variant="standard"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    slotProps={{
-                      input: {
-                        disableUnderline: true,
-                        sx: { fontSize: "0.9rem", color: "#15384B" },
-                      },
-                      htmlInput: {
-                        "aria-label": "Choose city",
-                      },
-                    }}
-                  >
-                    {locations.map((loc) => (
-                      <MenuItem key={loc} value={loc} sx={{ fontSize: "0.9rem" }}>
-                        {loc}
-                      </MenuItem>
-                    ))}
-                  </TextField>
+                  <SearchOption compact widePopup options={PAKISTANI_CITIES} value={location} onChange={setLocation} label="City" allLabel="All Cities" />
                 </Box>
 
                 {/* Specialization Field */}
@@ -268,39 +228,20 @@ export default function HeroSection() {
                   sx={{
                     display: "flex",
                     alignItems: "center",
-                    flex: 1,
+                    flex: "1 1 190px",
                     minWidth: 0,
-                    p: "8px 12px",
+                    p: { xs: "0 12px", md: "0 6px" },
+                    height: 50,
+                    boxSizing: "border-box",
                     border: "1px solid #e2e8f0",
                     borderRadius: "12px",
                     backgroundColor: "#fafafa",
                   }}
                 >
                   <MedicalServicesOutlinedIcon
-                    sx={{ color: "#07998F", mr: 1.5, flexShrink: 0 }}
+                    sx={{ color: "#07998F", mr: {xs:1.5,md:0.5}, flexShrink: 0 }}
                   />
-                  <TextField
-                    select
-                    fullWidth
-                    variant="standard"
-                    value={specialization}
-                    onChange={(e) => setSpecialization(e.target.value)}
-                    slotProps={{
-                      input: {
-                        disableUnderline: true,
-                        sx: { fontSize: "0.9rem", color: "#15384B" },
-                      },
-                      htmlInput: {
-                        "aria-label": "Choose medical specialization",
-                      },
-                    }}
-                  >
-                    {specialties.map((spec) => (
-                      <MenuItem key={spec} value={spec} sx={{ fontSize: "0.9rem" }}>
-                        {spec}
-                      </MenuItem>
-                    ))}
-                  </TextField>
+                  <SearchOption compact widePopup options={SPECIALIZATIONS} value={specialization} onChange={setSpecialization} label="Specialization" allLabel="All Specializations" />
                 </Box>
 
                 {/* Search Button */}
@@ -308,13 +249,14 @@ export default function HeroSection() {
                   type="submit"
                   variant="contained"
                   endIcon={<ArrowForwardIcon />}
-                  onClick={()=>router.push('/finddoctor')}
                   sx={{
                     width: { xs: "100%", md: "auto" },
+                    height: 50,
+                    alignSelf: "center",
                     backgroundColor: "#07998F",
                     color: "#FFFFFF",
                     py: 1.5,
-                    px: 2.5,
+                    px: {xs:2.5,md:1.5},
                     borderRadius: "12px",
                     fontWeight: 700,
                     fontSize: "0.9rem",
@@ -595,27 +537,7 @@ export default function HeroSection() {
         </Grid>
 
       </Container>
-      {/* Search Notification */}
-      <Snackbar
-        open={searchAlert}
-        autoHideDuration={3500}
-        onClose={() => setSearchAlert(false)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        <Alert
-          severity="success"
-          variant="filled"
-          onClose={() => setSearchAlert(false)}
-          sx={{
-            backgroundColor: "#07998F",
-            color: "#FFFFFF",
-            maxWidth: "100%",
-          }}
-        >
-          Searching for &quot;{searchTerm || "All Doctors"}&quot; in{" "}
-          {location} ({specialization})...
-        </Alert>
-      </Snackbar>
+
     </Box>
   );
 }

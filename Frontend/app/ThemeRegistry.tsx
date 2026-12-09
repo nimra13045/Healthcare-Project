@@ -36,6 +36,16 @@ export default function ThemeRegistry({
       shape: {
         borderRadius: 12,
       },
+      components: {
+        MuiButtonBase: { defaultProps: { suppressHydrationWarning: true } },
+        MuiButton: { defaultProps: { suppressHydrationWarning: true } },
+        MuiIconButton: { defaultProps: { suppressHydrationWarning: true } },
+        MuiInputBase: { defaultProps: { suppressHydrationWarning: true } },
+        MuiOutlinedInput: { defaultProps: { suppressHydrationWarning: true } },
+        MuiInput: { defaultProps: { suppressHydrationWarning: true } },
+        MuiChip: { defaultProps: { suppressHydrationWarning: true } },
+        MuiTab: { defaultProps: { suppressHydrationWarning: true } },
+      },
     })
   );
 

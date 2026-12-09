@@ -1,0 +1,25 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Build Outputs & Caches
+.next/
+out/
+build/
+Backend/dist/
+*.tsbuildinfo
+*.log
+
+# Local Temp, Runtime Data & Demo Workspace
+Backend/.temp/
+Backend/uploads/
+Backend/.appointment-meta.json
+*.tmp
+*.pid
+*.seed
+*.pid.lock
+.DS_Store

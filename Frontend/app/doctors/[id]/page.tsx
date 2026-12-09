@@ -21,14 +21,15 @@ import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import AccessTimeRoundedIcon from "@mui/icons-material/AccessTimeRounded";
 import VideocamRoundedIcon from "@mui/icons-material/VideocamRounded";
 import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
-import { doctors } from "@/data/doctor";
+import { useDoctor } from "@/components/doctors/useDoctors";
+import PatientReviewsSection from "@/components/doctors/PatientReviewsSection";
+import WeeklyScheduleList from "@/components/doctors/WeeklyScheduleList";
 
 export default function DoctorProfilePage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
 
-  const doctorId = Number(params.id);
-  const doctor = doctors.find((item) => item.id === doctorId);
+  const { doctor, loading, error, retry } = useDoctor(params.id);
 
   if (!doctor) {
     return (
@@ -37,13 +38,14 @@ export default function DoctorProfilePage() {
           variant="h4"
           sx={{ fontWeight: 800, color: "#15384B", mb: 2 }}
         >
-          Doctor Not Found
+          {loading ? "Loading doctor?" : "Doctor unavailable"}
         </Typography>
 
         <Typography sx={{ color: "#64748B", mb: 3 }}>
-          This doctor profile does not exist in the current demo data.
+          {error || "Please wait while the profile loads."}
         </Typography>
 
+        {error && <Button onClick={retry}>Retry</Button>}
         <Button
           variant="contained"
           onClick={() => router.push("/finddoctor")}
@@ -67,11 +69,7 @@ export default function DoctorProfilePage() {
     .join("")
     .toUpperCase();
 
-  const bookAppointment = (type: "physical" | "online") => {
-    router.push(
-      `/book-appoinment?doctorId=${doctor.id}&type=${type}`
-    );
-  };
+  const bookAppointment = () => router.push(`/book-appointment?id=${encodeURIComponent(doctor.id)}`);
 
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "#F7FAFC", py: 4 }}>
@@ -154,7 +152,7 @@ export default function DoctorProfilePage() {
               >
                 <Chip
                   icon={<StarRoundedIcon />}
-                  label={`${doctor.rating} (${doctor.reviews} reviews)`}
+                  label="Reviews not available"
                   sx={{
                     bgcolor: "#FFF6DE",
                     color: "#8A6414",
@@ -162,7 +160,7 @@ export default function DoctorProfilePage() {
                   }}
                 />
                 <Chip
-                  label={`${doctor.experience} years experience`}
+                  label={doctor.experience === null ? "Experience not provided" : `${doctor.experience} years experience`}
                   sx={{ bgcolor: "#EAF7F5", color: "#087D75" }}
                 />
                 <Chip
@@ -190,13 +188,13 @@ export default function DoctorProfilePage() {
                 variant="h4"
                 sx={{ color: "#15384B", fontWeight: 800, my: 1 }}
               >
-                Rs. {doctor.fee.toLocaleString("en-PK")}
+                {doctor.fee === null ? "Not provided" : `Rs. ${doctor.fee.toLocaleString("en-PK")}`}
               </Typography>
 
               <Button
                 fullWidth
                 variant="contained"
-                onClick={() => bookAppointment("physical")}
+                onClick={() => bookAppointment()}
                 sx={{
                   bgcolor: "#07998F",
                   borderRadius: 2,
@@ -250,6 +248,7 @@ export default function DoctorProfilePage() {
               <Stack
                 sx={{ flexDirection: "row", flexWrap: "wrap", gap: 1, mt: 1 }}
               >
+                {!doctor.languages.length && <Typography>Not provided</Typography>}
                 {doctor.languages.map((language) => (
                   <Chip key={language} label={language} variant="outlined" />
                 ))}
@@ -270,6 +269,7 @@ export default function DoctorProfilePage() {
               <Stack
                 sx={{ flexDirection: "row", flexWrap: "wrap", gap: 1 }}
               >
+                {!doctor.services.length && <Typography>Not provided</Typography>}
                 {doctor.services.map((service) => (
                   <Chip
                     key={service}
@@ -318,7 +318,10 @@ export default function DoctorProfilePage() {
               <Typography sx={{ color: "#64748B", fontSize: 14 }}>
                 {doctor.availability}
               </Typography>
+              <WeeklyScheduleList schedules={doctor.schedules} />
             </Paper>
+
+            <PatientReviewsSection doctorId={doctor.id} />
 
             <Paper
               elevation={0}
@@ -335,7 +338,7 @@ export default function DoctorProfilePage() {
                 <Button
                   fullWidth
                   variant="outlined"
-                  onClick={() => bookAppointment("physical")}
+                  onClick={() => bookAppointment()}
                   sx={{
                     mb: 1.5,
                     py: 1.2,
@@ -354,7 +357,7 @@ export default function DoctorProfilePage() {
                 <Button
                   fullWidth
                   variant="outlined"
-                  onClick={() => bookAppointment("online")}
+                  onClick={() => bookAppointment()}
                   sx={{
                     py: 1.2,
                     borderColor: "#315DA8",

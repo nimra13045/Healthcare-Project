@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   Box,
+  CircularProgress,
   Container,
   Grid,
   Typography,
@@ -12,6 +14,7 @@ import {
   Snackbar,
   Alert,
 } from "@mui/material";
+import { API_URL } from "@/lib/auth-api";
 
 import FavoriteIcon from "@mui/icons-material/Favorite";
 import FacebookIcon from "@mui/icons-material/Facebook";
@@ -23,10 +26,13 @@ import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 
 export default function Footer() {
   const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
+  const [socialToast, setSocialToast] = useState(false);
+  const [successMsg, setSuccessMsg] = useState("");
   const [error, setError] = useState("");
 
-  const handleSubscribe = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubscribe = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     const trimmedEmail = email.trim();
@@ -41,10 +47,28 @@ export default function Footer() {
       return;
     }
 
-    // Demo only: connect a backend or newsletter service for real subscriptions.
     setError("");
-    setSubscribed(true);
-    setEmail("");
+    setSuccessMsg("");
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${API_URL}/newsletter/subscribe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedEmail }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(data?.message || "Could not subscribe right now. Please try again.");
+        return;
+      }
+      setSuccessMsg(data?.message || "Subscribed! You'll receive verified health updates from MedBridge AI.");
+      setSubscribed(true);
+      setEmail("");
+    } catch {
+      setError("Cannot reach the newsletter service right now. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const quickLinks = [
@@ -66,20 +90,20 @@ export default function Footer() {
 
   const getHref = (label: string) => {
     const hrefs: Record<string, string> = {
-      Home: "#home",
-      "Find a Doctor": "#doctors",
-      Internships: "#internships",
-      Community: "#community",
-      "AI Assistant": "#ai-assistant",
+      Home: "/",
+      "Find a Doctor": "/finddoctor",
+      Internships: "/internships",
+      Community: "/community",
+      "AI Assistant": "/ai-assistant",
       About: "/about",
-      "Patient Support": "#patient-support",
-      "How It Works": "#how-it-works",
-      "Privacy Policy": "/privacy",
+      "Patient Support": "/patient-support",
+      "How It Works": "/how-it-works",
+      "Privacy Policy": "/privacy-policy",
       "Terms & Conditions": "/terms",
       "Contact Us": "/contact",
     };
 
-    return hrefs[label] ?? "#home";
+    return hrefs[label] ?? "/";
   };
 
   const socialLinks = [
@@ -132,7 +156,7 @@ export default function Footer() {
                 variant="h6"
                 sx={{ fontWeight: 800, color: "#FFFFFF" }}
               >
-                HealthConnect AI
+                MedBridge AI
               </Typography>
             </Box>
 
@@ -153,10 +177,14 @@ export default function Footer() {
               {socialLinks.map((social) => (
                 <IconButton
                   key={social.label}
+                  type="button"
+                  onClick={() => setSocialToast(true)}
                   aria-label={social.label}
+                  suppressHydrationWarning
                   sx={{
                     color: "#94A3B8",
-                    "&:hover": { color: "#07998F" },
+                    transition: "all 0.2s ease",
+                    "&:hover": { color: "#07998F", transform: "translateY(-2px)" },
                   }}
                 >
                   {social.icon}
@@ -178,7 +206,7 @@ export default function Footer() {
               {quickLinks.map((link) => (
                 <Typography
                   key={link}
-                  component="a"
+                  component={Link}
                   href={getHref(link)}
                   sx={{
                     color: "#94A3B8",
@@ -206,7 +234,7 @@ export default function Footer() {
               {userLinks.map((item) => (
                 <Typography
                   key={item}
-                  component="a"
+                  component={Link}
                   href={getHref(item)}
                   sx={{
                     color: "#94A3B8",
@@ -259,6 +287,7 @@ export default function Footer() {
                 slotProps={{
                   htmlInput: {
                     "aria-label": "Email address for newsletter",
+                    suppressHydrationWarning: true,
                   },
                 }}
                 sx={{
@@ -281,8 +310,10 @@ export default function Footer() {
 
               <Button
                 type="submit"
+                disabled={submitting}
                 aria-label="Subscribe to newsletter"
                 variant="contained"
+                suppressHydrationWarning
                 sx={{
                   backgroundColor: "#07998F",
                   borderRadius: "12px",
@@ -292,9 +323,14 @@ export default function Footer() {
                   "&:hover": { backgroundColor: "#056F67" },
                 }}
               >
-                <ArrowForwardIcon />
+                {submitting ? <CircularProgress size={18} color="inherit" /> : <ArrowForwardIcon />}
               </Button>
             </Box>
+            {successMsg && (
+              <Typography sx={{ fontSize: 12.5, color: "#2DD4BF", fontWeight: 600, mt: 1 }}>
+                {successMsg}
+              </Typography>
+            )}
           </Grid>
         </Grid>
 
@@ -311,7 +347,7 @@ export default function Footer() {
           }}
         >
           <Typography variant="body2" sx={{ color: "#94A3B8" }}>
-            © 2026 HealthConnect AI. All rights reserved.
+            © 2026 MedBridge AI. All rights reserved.
           </Typography>
 
           <Typography variant="body2" sx={{ color: "#94A3B8" }}>
@@ -336,7 +372,27 @@ export default function Footer() {
             fontWeight: 600,
           }}
         >
-          Demo subscription successful! Newsletter service is not connected yet.
+          {successMsg || "Subscribed! You'll receive verified health updates from MedBridge AI."}
+        </Alert>
+      </Snackbar>
+
+      {/* Social Coming-Soon Toast */}
+      <Snackbar
+        open={socialToast}
+        autoHideDuration={3500}
+        onClose={() => setSocialToast(false)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert
+          onClose={() => setSocialToast(false)}
+          severity="info"
+          sx={{
+            backgroundColor: "#15384B",
+            color: "#FFFFFF",
+            fontWeight: 600,
+          }}
+        >
+          MedBridge AI official social handles are coming soon!
         </Alert>
       </Snackbar>
     </Box>

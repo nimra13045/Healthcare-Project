@@ -1,18 +1,35 @@
 
 "use client";
+import ApplicationDetailsDialog from '@/components/internships/ApplicationDetailsDialog';
+import AiCareerTools from '@/components/internships/AiCareerTools';
+import { BookmarkButton, BookmarkStatus, useInternshipBookmarks } from '@/components/internships/Bookmarks';
+import { CompensationBadge } from '@/components/internships/CompensationBadge';
+import ParticipationPanel from '@/components/internships/ParticipationPanel';
+import AccountProfile, { useAccountProfile, useProfileActions } from "@/components/auth/AccountProfile";
 
-import { useState } from "react";
+import { logout } from "@/lib/auth-session";
+import { getVideoCallWindowState } from "@/lib/appointment-window";
+import { ViewPrescriptionDialog } from "@/components/appointments/PrescriptionModals";
+
+import { useState, useEffect } from "react";
+import { apiFetch } from "@/lib/auth-api";
 import Link from "next/link";
+import HomeRoundedIcon from "@mui/icons-material/HomeRounded";
 import { useRouter } from "next/navigation";
 import {
   Alert,
   Avatar,
+  Badge,
   Box,
   Button,
   Card,
   CardContent,
   Chip,
   Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   Drawer,
   IconButton,
@@ -20,8 +37,14 @@ import {
   List,
   ListItemButton,
   ListItemIcon,
+  Menu,
+  MenuItem,
+  Popover,
+  Snackbar,
   ListItemText,
+  Rating,
   Stack,
+  TextField,
   Typography,
 } from "@mui/material";
 
@@ -48,6 +71,7 @@ type Section =
   | "Find Internships"
   | "My Applications"
   | "Saved Internships"
+  | "AI Career Tools"
   | "Appointments"
   | "My Profile"
   | "Notifications"
@@ -61,57 +85,62 @@ const navigation: {
   { label: "Find Internships", icon: <WorkOutlineRoundedIcon /> },
   { label: "My Applications", icon: <AssignmentOutlinedIcon /> },
   { label: "Saved Internships", icon: <BookmarkBorderRoundedIcon /> },
+  { label: "AI Career Tools", icon: <AutoAwesomeRoundedIcon /> },
   { label: "Appointments", icon: <CalendarMonthRoundedIcon /> },
   { label: "My Profile", icon: <PersonOutlineRoundedIcon /> },
   { label: "Notifications", icon: <NotificationsNoneRoundedIcon /> },
   { label: "Settings", icon: <SettingsOutlinedIcon /> },
 ];
 
-const applications = [
-  {
-    company: "City Medical Centre",
-    position: "Clinical Internship",
-    category: "Medical",
-    status: "Under Review",
-    date: "Applied recently",
-    color: "#E8F5F3",
-  },
-  {
-    company: "HealthCare Pharmacy",
-    position: "Pharmacy Intern",
-    category: "Pharmacy",
-    status: "Pending",
-    date: "Awaiting response",
-    color: "#FFF3E5",
-  },
-  {
-    company: "Wellness & Care Hospital",
-    position: "Healthcare Intern",
-    category: "Healthcare",
-    status: "Shortlisted",
-    date: "Application update",
-    color: "#EAF0FF",
-  },
-];
+type SavedApplication = {id:string;status:string;appliedAt:string;internship: {id?:string;title:string;companyName:string;location:string;organization?:{id:string}|null} | null};
 
-const appointments = [
-  {
-    doctor: "Dr. Ayesha Khan",
-    specialty: "Cardiologist",
-    date: "16 October 2026",
-    time: "10:30 AM",
-    status: "Confirmed",
-  },
-  {
-    doctor: "Dr. Ahmed Hassan",
-    specialty: "Dermatologist",
-    date: "19 October 2026",
-    time: "04:00 PM",
-    status: "Pending",
-  },
-];
 
-export default function StudentDashboard() {
+
+function StudentDashboard() {
+  const [viewApplication, setViewApplication] = useState<string | null>(null);
+  const account = useAccountProfile();
+  const [applicationRows, setApplicationRows] = useState<SavedApplication[]>([]);
+  const [applicationError, setApplicationError] = useState('');
+  const [applicationsLoading, setApplicationsLoading] = useState(true);
+  const [applicationRetry, setApplicationRetry] = useState(0);
+  useEffect(() => {
+    const abort = new AbortController();
+    setApplicationsLoading(true); setApplicationError('');
+    apiFetch('/internships/my-applications', {signal: abort.signal}).then(r => r.json()).then(rows => {
+      if (!abort.signal.aborted) setApplicationRows(rows);
+    }).catch(e => { if (!abort.signal.aborted) setApplicationError(e.message); })
+      .finally(() => { if (!abort.signal.aborted) setApplicationsLoading(false); });
+    return () => abort.abort();
+  }, [account.id, applicationRetry]);
+  const [rateOrg, setRateOrg] = useState<{ organizationId: string; company: string } | null>(null);
+  const [orgRating, setOrgRating] = useState<number>(5);
+  const [orgComment, setOrgComment] = useState("");
+  const [orgBusy, setOrgBusy] = useState(false);
+  const [orgError, setOrgError] = useState("");
+  const [rxAppointmentId, setRxAppointmentId] = useState<string | null>(null);
+  const [rateDoctorTarget, setRateDoctorTarget] = useState<{ doctorId: string; doctorName: string } | null>(null);
+  const [docRating, setDocRating] = useState<number>(5);
+  const [docComment, setDocComment] = useState("");
+  const [docBusy, setDocBusy] = useState(false);
+  const [docError, setDocError] = useState("");
+  const applications = applicationRows.map(a => ({id:a.id,organizationId:a.internship?.organization?.id || null,company:a.internship?.companyName || 'Organization unavailable',position:a.internship?.title || 'Internship unavailable',category:a.internship?.location || '',status:a.status,date:new Date(a.appliedAt).toLocaleDateString(),color:'#E7F7F5'}));
+  const { edit: editAccountProfile, refresh: refreshAccount } = useProfileActions();
+  const appointments=(account.appointments || []).map(a=>{
+    const extra = a as typeof a & { visitType?: string; consultationType?: string; videoCallUrl?: string; hasPrescription?: boolean };
+    return {
+      id: a.id,
+      doctorId: a.doctor?.id || '',
+      doctor: a.doctor?.name || 'Name not provided',
+      specialty: a.doctor?.specialization || 'Not provided',
+      date: new Date(a.appointmentDate).toLocaleDateString(),
+      rawDate: a.appointmentDate,
+      time: a.slotTime || 'Not provided',
+      status: a.status,
+      visitType: extra.visitType || extra.consultationType || (extra.videoCallUrl ? 'Online' : 'In-Clinic'),
+      videoCallUrl: extra.videoCallUrl || '',
+      hasPrescription: Boolean(extra.hasPrescription),
+    };
+  });
   const router = useRouter();
 
   const [activeSection, setActiveSection] =
@@ -120,18 +149,123 @@ export default function StudentDashboard() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const [notice, setNotice] = useState("");
+  const [notifAnchor, setNotifAnchor] = useState<HTMLElement | null>(null);
+  const [profileAnchor, setProfileAnchor] = useState<HTMLElement | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState("");
 
   const [profile, setProfile] = useState({
-    name: "Nimra Nazir",
-    email: "",
-    institute: "Royal Institute of Health Sciences",
-    degree: "BS Computer Science",
-    semester: "7th Semester",
+    name: account.name || "",
+    email: account.email,
+    phone: "",
+    university: "",
+    degree: "",
+    semester: "",
+    city: "",
+    skills: "",
+    bio: "",
   });
 
-  const [savedItems, setSavedItems] = useState<string[]>([
-    "Clinical Internship",
-  ]);
+  useEffect(() => {
+    let active = true;
+    setProfileLoading(true);
+    apiFetch("/students/me/profile")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setProfile({
+          name: data.name || account.name || "",
+          email: data.email || account.email,
+          phone: data.phone || "",
+          university: data.university || "",
+          degree: data.degree || "",
+          semester: data.semester || "",
+          city: data.city || "",
+          skills: data.skills || "",
+          bio: data.bio || "",
+        });
+      })
+      .catch(() => {
+        try {
+          const cached = window.localStorage.getItem("hc_student_profile_v1");
+          if (cached && active) {
+            const parsed = JSON.parse(cached);
+            setProfile((p) => ({ ...p, ...parsed, name: parsed.name || account.name || p.name, email: account.email }));
+          }
+        } catch {}
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [account.name, account.email]);
+
+  async function saveStudentProfile() {
+    if (profileSaving) return;
+    setProfileSaving(true);
+    setProfileError("");
+    try {
+      const payload = {
+        name: profile.name.trim(),
+        phone: profile.phone.trim(),
+        university: profile.university.trim(),
+        degree: profile.degree.trim(),
+        semester: profile.semester.trim(),
+        city: profile.city.trim(),
+        skills: profile.skills.trim(),
+        bio: profile.bio.trim(),
+      };
+      const res = await apiFetch("/students/me/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || "Could not save student profile.");
+      const updated = {
+        name: data?.name ?? payload.name,
+        email: data?.email ?? profile.email,
+        phone: data?.phone ?? payload.phone,
+        university: data?.university ?? payload.university,
+        degree: data?.degree ?? payload.degree,
+        semester: data?.semester ?? payload.semester,
+        city: data?.city ?? payload.city,
+        skills: data?.skills ?? payload.skills,
+        bio: data?.bio ?? payload.bio,
+      };
+      setProfile(updated);
+      try {
+        window.localStorage.setItem("hc_student_profile_v1", JSON.stringify(updated));
+      } catch {}
+      setNotice("Student profile saved successfully.");
+      await refreshAccount().catch(() => {});
+    } catch (e) {
+      setProfileError(e instanceof Error ? e.message : "Could not save student profile.");
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
+  const profileCompletionPct = Math.round(
+    ([
+      profile.name,
+      profile.phone,
+      profile.university,
+      profile.degree,
+      profile.semester,
+      profile.city,
+      profile.skills,
+      profile.bio,
+    ].filter((v) => String(v || "").trim().length > 0).length /
+      8) *
+      100,
+  );
+
+  const bookmarks = useInternshipBookmarks();
+  const savedItems = bookmarks.items;
 
   const navigateTo = (section: Section) => {
     setMobileOpen(false);
@@ -150,26 +284,7 @@ export default function StudentDashboard() {
     setActiveSection(section);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    localStorage.removeItem("remember_me");
-    router.push("/login");
-  };
-
-  const toggleSaved = (item: string) => {
-    setSavedItems((current) =>
-      current.includes(item)
-        ? current.filter((saved) => saved !== item)
-        : [...current, item],
-    );
-
-    setNotice(
-      savedItems.includes(item)
-        ? "Internship removed from saved items."
-        : "Internship saved successfully.",
-    );
-  };
+  const handleLogout = logout;
 
   const statusColor = (status: string) => {
     if (status === "Shortlisted" || status === "Confirmed") {
@@ -198,6 +313,7 @@ export default function StudentDashboard() {
         height: "100%",
         p: 2.5,
         bgcolor: "#FFFFFF",
+        overflow: "hidden",
       }}
     >
       <Stack
@@ -205,8 +321,9 @@ export default function StudentDashboard() {
         spacing={1.5}
         sx={{
           alignItems: "center",
-          mb: 4,
+          mb: 3,
           px: 1,
+          flexShrink: 0,
         }}
       >
         <Box
@@ -232,7 +349,7 @@ export default function StudentDashboard() {
               color: "#15384B",
             }}
           >
-            HealthConnect
+            MedBridge
           </Typography>
 
           <Typography
@@ -264,9 +381,13 @@ export default function StudentDashboard() {
       <List
         disablePadding
         sx={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
           display: "flex",
           flexDirection: "column",
           gap: 0.5,
+          pr: 0.5,
         }}
       >
         {navigation.map((item) => (
@@ -320,12 +441,11 @@ export default function StudentDashboard() {
         ))}
       </List>
 
-      <Box sx={{ flexGrow: 1 }} />
-
+      <Box sx={{ flexShrink: 0, pt: 1.5 }}>
       <Card
         elevation={0}
         sx={{
-          mb: 2,
+          mb: 1.5,
           borderRadius: "16px",
           bgcolor: "#EAF7F5",
           border: "1px solid #D7EFEB",
@@ -386,6 +506,25 @@ export default function StudentDashboard() {
       <Divider sx={{ mb: 1.5 }} />
 
       <ListItemButton
+        component={Link}
+        href="/"
+        sx={{
+          borderRadius: "12px",
+          color: "#526979",
+          py: 1.1,
+          mb: 0.5,
+        }}
+      >
+        <ListItemIcon sx={{ minWidth: 38, color: "inherit" }}>
+          <HomeRoundedIcon />
+        </ListItemIcon>
+        <ListItemText
+          primary="Back to Website"
+          slotProps={{ primary: { sx: { fontSize: 13, fontWeight: 600 } } }}
+        />
+      </ListItemButton>
+
+      <ListItemButton
         onClick={handleLogout}
         sx={{
           borderRadius: "12px",
@@ -414,6 +553,7 @@ export default function StudentDashboard() {
   }}
 />
       </ListItemButton>
+      </Box>
     </Stack>
   );
 
@@ -423,23 +563,40 @@ export default function StudentDashboard() {
     subtitle,
     icon,
     color,
+    onClick,
   }: {
     title: string;
     value: string;
     subtitle: string;
     icon: React.ReactNode;
     color: string;
+    onClick?: () => void;
   }) => (
     <Card
       elevation={0}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       sx={{
         height: "100%",
         borderRadius: "18px",
         border: "1px solid #E7EEF1",
-        transition: "transform 0.25s ease, box-shadow 0.25s ease",
+        cursor: onClick ? "pointer" : "default",
+        transition: "transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease",
         "&:hover": {
           transform: "translateY(-4px)",
           boxShadow: "0 12px 30px rgba(21,56,75,0.08)",
+          ...(onClick ? { borderColor: "#07998F" } : {}),
         },
       }}
     >
@@ -489,15 +646,21 @@ export default function StudentDashboard() {
           {value}
         </Typography>
 
-        <Typography
-          sx={{
-            mt: 1,
-            color: "#81939C",
-            fontSize: 11,
-          }}
-        >
-          {subtitle}
-        </Typography>
+        <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mt: 1 }}>
+          <Typography
+            sx={{
+              color: "#81939C",
+              fontSize: 11,
+            }}
+          >
+            {subtitle}
+          </Typography>
+          {onClick && (
+            <Typography sx={{ color: "#07998F", fontSize: 11.5, fontWeight: 700 }}>
+              View →
+            </Typography>
+          )}
+        </Stack>
       </CardContent>
     </Card>
   );
@@ -561,7 +724,7 @@ export default function StudentDashboard() {
           </Typography>
 
           <Chip
-            label={`${applications.length} applications`}
+            label={applicationsLoading ? 'Loading applications' : applicationError ? 'Applications unavailable' : `${applications.length} applications`}
             size="small"
             sx={{
               bgcolor: "#E7F7F5",
@@ -572,9 +735,10 @@ export default function StudentDashboard() {
         </Stack>
 
         <Stack spacing={1.5}>
-          {applications.map((application) => (
+          {applicationsLoading ? <LinearProgress aria-label="Loading applications" /> : applicationError ? <Alert severity="error" action={<Button onClick={() => setApplicationRetry(n => n + 1)}>Retry</Button>}>{applicationError}</Alert> : !applications.length ? <Alert severity="info">No applications submitted yet.</Alert> : null}
+          {!applicationsLoading && !applicationError && applications.map((application) => (
             <Box
-              key={application.company}
+              key={application.id}
               sx={{
                 p: 2,
                 border: "1px solid #EDF1F3",
@@ -652,6 +816,26 @@ export default function StudentDashboard() {
                   }}
                 />
               </Stack>
+              <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: "wrap" }}>
+                <Button size="small" onClick={() => setViewApplication(application.id)}>View Application</Button>
+                {application.organizationId && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                      setRateOrg({ organizationId: application.organizationId!, company: application.company });
+                      setOrgRating(5);
+                      setOrgComment("");
+                      setOrgError("");
+                    }}
+                    sx={{ textTransform: "none", fontWeight: 700, borderColor: "#F59E0B", color: "#B45309" }}
+                  >
+                    Rate Organization ★
+                  </Button>
+                )}
+              </Stack>
+              {viewApplication === application.id && <ApplicationDetailsDialog id={application.id} onClose={() => setViewApplication(null)} />}
+              {application.status === 'Accepted' && <ParticipationPanel applicationId={application.id} role="student" />}
             </Box>
           ))}
         </Stack>
@@ -680,84 +864,161 @@ export default function StudentDashboard() {
         </Typography>
 
         <Stack spacing={2}>
-          {appointments.map((appointment) => (
-            <Box
-              key={appointment.doctor}
-              sx={{
-                p: 2,
-                borderRadius: "14px",
-                bgcolor: "#F8FBFC",
-                border: "1px solid #EDF1F3",
-              }}
-            >
-              <Stack
-                direction={{ xs: "column", sm: "row" }}
+          {appointments.map((appointment, idx) => {
+            const win = getVideoCallWindowState(appointment.rawDate, appointment.time);
+            const isOnline =
+              appointment.visitType.toLowerCase() === "online" ||
+              Boolean(appointment.videoCallUrl);
+            const canShowVideo = appointment.status === "Confirmed" && isOnline;
+            return (
+              <Box
+                key={appointment.id || `${appointment.doctor}-${idx}`}
                 sx={{
-                  alignItems: { xs: "flex-start", sm: "center" },
-                  justifyContent: "space-between",
-                  gap: 1.5,
+                  p: 2,
+                  borderRadius: "14px",
+                  bgcolor: "#F8FBFC",
+                  border: "1px solid #EDF1F3",
                 }}
               >
                 <Stack
-                  direction="row"
-                  spacing={1.5}
+                  direction={{ xs: "column", sm: "row" }}
                   sx={{
-                    alignItems: "center",
+                    alignItems: { xs: "flex-start", sm: "center" },
+                    justifyContent: "space-between",
+                    gap: 1.5,
                   }}
                 >
-                  <Avatar
+                  <Stack
+                    direction="row"
+                    spacing={1.5}
                     sx={{
-                      width: 46,
-                      height: 46,
-                      bgcolor: "#DDF3EF",
-                      color: "#07877F",
+                      alignItems: "center",
                     }}
                   >
-                    <EventAvailableRoundedIcon />
-                  </Avatar>
-
-                  <Box>
-                    <Typography
+                    <Avatar
                       sx={{
+                        width: 46,
+                        height: 46,
+                        bgcolor: "#DDF3EF",
+                        color: "#07877F",
+                      }}
+                    >
+                      <EventAvailableRoundedIcon />
+                    </Avatar>
+
+                    <Box>
+                      <Typography
+                        sx={{
+                          fontWeight: 700,
+                          color: "#15384B",
+                        }}
+                      >
+                        {appointment.doctor}
+                      </Typography>
+
+                      <Typography
+                        sx={{
+                          fontSize: 12,
+                          color: "#718692",
+                        }}
+                      >
+                        {appointment.specialty}
+                      </Typography>
+
+                      <Typography
+                        sx={{
+                          fontSize: 12,
+                          mt: 0.5,
+                          color: "#507283",
+                        }}
+                      >
+                        {appointment.date} · {appointment.time}
+                      </Typography>
+                    </Box>
+                  </Stack>
+
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                    <Chip
+                      label={appointment.status}
+                      size="small"
+                      sx={{
+                        ...statusColor(appointment.status),
                         fontWeight: 700,
-                        color: "#15384B",
                       }}
-                    >
-                      {appointment.doctor}
-                    </Typography>
-
-                    <Typography
-                      sx={{
-                        fontSize: 12,
-                        color: "#718692",
-                      }}
-                    >
-                      {appointment.specialty}
-                    </Typography>
-
-                    <Typography
-                      sx={{
-                        fontSize: 12,
-                        mt: 0.5,
-                        color: "#507283",
-                      }}
-                    >
-                      {appointment.date} · {appointment.time}
-                    </Typography>
-                  </Box>
+                    />
+                    {canShowVideo && (
+                      win.isWithinWindow ? (
+                        <Button
+                          component={Link}
+                          href={`/online?appointmentId=${encodeURIComponent(appointment.id)}`}
+                          size="small"
+                          variant="contained"
+                          sx={{
+                            borderRadius: 2,
+                            bgcolor: "#07998F",
+                            textTransform: "none",
+                            fontWeight: 700,
+                          }}
+                        >
+                          Join Video Call
+                        </Button>
+                      ) : (
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          disabled
+                          sx={{
+                            borderRadius: 2,
+                            textTransform: "none",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {win.label}
+                        </Button>
+                      )
+                    )}
+                    {appointment.hasPrescription && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => setRxAppointmentId(appointment.id)}
+                        sx={{
+                          borderRadius: 2,
+                          textTransform: "none",
+                          fontWeight: 700,
+                          borderColor: "#07998F",
+                          color: "#07998F",
+                        }}
+                      >
+                        View &amp; Print E-Prescription
+                      </Button>
+                    )}
+                    {appointment.status === "Completed" && appointment.doctorId && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => {
+                          setRateDoctorTarget({ doctorId: appointment.doctorId, doctorName: appointment.doctor });
+                          setDocRating(5);
+                          setDocComment("");
+                          setDocError("");
+                        }}
+                        sx={{
+                          borderRadius: 2,
+                          textTransform: "none",
+                          fontWeight: 700,
+                          borderColor: "#F59E0B",
+                          color: "#B45309",
+                        }}
+                      >
+                        Rate Doctor ★
+                      </Button>
+                    )}
+                  </Stack>
                 </Stack>
-
-                <Chip
-                  label={appointment.status}
-                  size="small"
-                  sx={{
-                    ...statusColor(appointment.status),
-                    fontWeight: 700,
-                  }}
-                />
-              </Stack>
-            </Box>
-          ))}
+              </Box>
+            );
+          })}
         </Stack>
 
         <Button
@@ -785,127 +1046,176 @@ export default function StudentDashboard() {
       sx={{
         border: "1px solid #E7EEF1",
         borderRadius: "18px",
-        maxWidth: 720,
+        maxWidth: 820,
       }}
     >
       <CardContent sx={{ p: { xs: 2.5, md: 4 } }}>
         <Stack
-          direction="row"
+          direction={{ xs: "column", sm: "row" }}
           spacing={2}
           sx={{
-            alignItems: "center",
+            alignItems: { xs: "flex-start", sm: "center" },
+            justifyContent: "space-between",
             mb: 3,
           }}
         >
-          <Avatar
-            sx={{
-              width: 68,
-              height: 68,
-              bgcolor: "#07998F",
-              fontSize: 25,
-              fontWeight: 700,
-            }}
-          >
-            {profile.name.charAt(0)}
-          </Avatar>
-
-          <Box>
-            <Typography
+          <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+            <Avatar
               sx={{
-                fontSize: 20,
-                fontWeight: 800,
-                color: "#15384B",
+                width: 68,
+                height: 68,
+                bgcolor: "#07998F",
+                fontSize: 25,
+                fontWeight: 700,
               }}
             >
-              {profile.name}
-            </Typography>
+              {(profile.name || "S").charAt(0).toUpperCase()}
+            </Avatar>
 
-            <Typography
-              sx={{
-                fontSize: 13,
-                color: "#718692",
-              }}
-            >
-              Student Account
-            </Typography>
-          </Box>
-        </Stack>
-
-        <Stack spacing={2}>
-          {(
-            [
-              ["name", "Full name"],
-              ["email", "Email address"],
-              ["institute", "Institute"],
-              ["degree", "Degree"],
-              ["semester", "Semester"],
-            ] as const
-          ).map(([key, label]) => (
-            <Box key={key}>
+            <Box>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                <Typography
+                  sx={{
+                    fontSize: 20,
+                    fontWeight: 800,
+                    color: "#15384B",
+                  }}
+                >
+                  {profile.name || "Student"}
+                </Typography>
+                <Chip
+                  label="Verified Student"
+                  size="small"
+                  sx={{ bgcolor: "#E6F7F5", color: "#07998F", fontWeight: 700 }}
+                />
+              </Stack>
               <Typography
                 sx={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: "#507283",
-                  mb: 0.7,
+                  fontSize: 13,
+                  color: "#718692",
+                  mt: 0.4,
                 }}
               >
-                {label}
+                {[profile.degree, profile.university].filter(Boolean).join(" · ") || "Complete your academic & clinical profile"}
               </Typography>
-
-              <Box
-                component="input"
-                value={profile[key]}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                  setProfile((current) => ({
-                    ...current,
-                    [key]: event.target.value,
-                  }))
-                }
-                placeholder={`Enter ${label.toLowerCase()}`}
-                sx={{
-                  boxSizing: "border-box",
-                  width: "100%",
-                  p: 1.5,
-                  border: "1px solid #DFE8EC",
-                  borderRadius: "10px",
-                  fontSize: 14,
-                  color: "#15384B",
-                  outline: "none",
-                  fontFamily: "inherit",
-                  "&:focus": {
-                    borderColor: "#07998F",
-                  },
-                }}
-              />
             </Box>
-          ))}
+          </Stack>
+          <Chip label={`${profileCompletionPct}% Complete`} size="small" variant="outlined" />
         </Stack>
 
-        <Button
-          variant="contained"
-          onClick={() => {
-            localStorage.setItem(
-              "student_profile",
-              JSON.stringify(profile),
-            );
-            setNotice("Profile saved in this browser.");
-          }}
-          sx={{
-            mt: 3,
-            bgcolor: "#07998F",
-            borderRadius: "10px",
-            px: 3,
-            textTransform: "none",
-            boxShadow: "none",
-            "&:hover": {
-              bgcolor: "#067D75",
+        <Divider sx={{ mb: 3 }} />
+
+        {profileError && (
+          <Alert severity="error" sx={{ mb: 2 }} onClose={() => setProfileError("")}>
+            {profileError}
+          </Alert>
+        )}
+
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
+          <TextField
+            fullWidth
+            label="Full Name"
+            value={profile.name}
+            onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))}
+            disabled={profileLoading || profileSaving}
+          />
+          <TextField
+            fullWidth
+            label="Email Address"
+            value={profile.email}
+            slotProps={{ input: { readOnly: true } }}
+          />
+          <TextField
+            fullWidth
+            label="Phone Number"
+            placeholder="0300-1234567"
+            value={profile.phone}
+            onChange={(e) => setProfile((p) => ({ ...p, phone: e.target.value }))}
+            disabled={profileLoading || profileSaving}
+          />
+          <TextField
+            fullWidth
+            label="University / Institute"
+            placeholder="e.g. King Edward Medical University"
+            value={profile.university}
+            onChange={(e) => setProfile((p) => ({ ...p, university: e.target.value }))}
+            disabled={profileLoading || profileSaving}
+          />
+          <TextField
+            fullWidth
+            label="Degree / Field of Study"
+            placeholder="e.g. MBBS, DPT, BSCS, Nursing"
+            value={profile.degree}
+            onChange={(e) => setProfile((p) => ({ ...p, degree: e.target.value }))}
+            disabled={profileLoading || profileSaving}
+          />
+          <TextField
+            fullWidth
+            label="Semester / Graduation Year"
+            placeholder="e.g. 6th Semester / 2027"
+            value={profile.semester}
+            onChange={(e) => setProfile((p) => ({ ...p, semester: e.target.value }))}
+            disabled={profileLoading || profileSaving}
+          />
+          <TextField
+            fullWidth
+            label="City"
+            placeholder="e.g. Lahore"
+            value={profile.city}
+            onChange={(e) => setProfile((p) => ({ ...p, city: e.target.value }))}
+            disabled={profileLoading || profileSaving}
+          />
+          <TextField
+            fullWidth
+            label="Skills / Clinical Interests"
+            placeholder="e.g. Cardiology, Clinical Research, Python"
+            value={profile.skills}
+            onChange={(e) => setProfile((p) => ({ ...p, skills: e.target.value }))}
+            disabled={profileLoading || profileSaving}
+          />
+          <Box sx={{ gridColumn: { sm: "1 / -1" } }}>
+            <TextField
+              fullWidth
+              multiline
+              rows={3}
+              label="Bio / Career Objective"
+              placeholder="Briefly describe your clinical or career goals..."
+              value={profile.bio}
+              onChange={(e) => setProfile((p) => ({ ...p, bio: e.target.value }))}
+              disabled={profileLoading || profileSaving}
+            />
+          </Box>
+        </Box>
+
+        <Stack direction="row" spacing={1.5} sx={{ mt: 3 }}>
+          <Button
+            variant="contained"
+            onClick={saveStudentProfile}
+            disabled={profileLoading || profileSaving}
+            sx={{
+              bgcolor: "#07998F",
+              borderRadius: "10px",
+              px: 3,
+              textTransform: "none",
+              fontWeight: 700,
               boxShadow: "none",
-            },
-          }}
-        >
-          Save Profile
-        </Button>
+              "&:hover": {
+                bgcolor: "#067D75",
+                boxShadow: "none",
+              },
+            }}
+          >
+            {profileSaving ? "Saving..." : "Save Profile"}
+          </Button>
+          <Button
+            variant="outlined"
+            onClick={editAccountProfile}
+            disabled={profileSaving}
+            sx={{ borderRadius: "10px", textTransform: "none" }}
+          >
+            Quick Rename
+          </Button>
+        </Stack>
       </CardContent>
     </Card>
   );
@@ -968,7 +1278,7 @@ export default function StudentDashboard() {
                       mb: 1,
                     }}
                   >
-                    Welcome back, {profile.name.split(" ")[0]}!
+                    Welcome back, {profile.name.trim() || 'Student'}!
                   </Typography>
 
                   <Typography
@@ -985,12 +1295,13 @@ export default function StudentDashboard() {
                 </Box>
 
                 <Button
+                  className="medbridge-hero-white-btn"
                   variant="contained"
                   onClick={() => navigateTo("Find Internships")}
                   endIcon={<ArrowForwardRoundedIcon />}
                   sx={{
                     bgcolor: "#FFFFFF",
-                    color: "#087D75",
+                    color: "#07998F",
                     borderRadius: "11px",
                     px: 2.5,
                     py: 1.2,
@@ -999,6 +1310,7 @@ export default function StudentDashboard() {
                     whiteSpace: "nowrap",
                     "&:hover": {
                       bgcolor: "#F0FAF8",
+                      color: "#FFFFFF",
                     },
                   }}
                 >
@@ -1021,34 +1333,38 @@ export default function StudentDashboard() {
             >
               <StatCard
                 title="Applications"
-                value="03"
-                subtitle="Internships applied for"
+                value={applicationsLoading ? 'Loading' : applicationError ? 'Unavailable' : String(applications.length)}
+                subtitle="Your saved applications"
                 icon={<AssignmentOutlinedIcon />}
                 color="#07998F"
+                onClick={() => navigateTo("My Applications")}
               />
 
               <StatCard
                 title="Saved Internships"
-                value={String(savedItems.length).padStart(2, "0")}
+                value={bookmarks.loading ? 'Loading' : bookmarks.error || !bookmarks.available ? 'Unavailable' : String(savedItems.length)}
                 subtitle="Opportunities bookmarked"
                 icon={<BookmarkBorderRoundedIcon />}
                 color="#4777D9"
+                onClick={() => navigateTo("Saved Internships")}
               />
 
               <StatCard
                 title="Appointments"
-                value="02"
+                value={String(appointments.length)}
                 subtitle="Upcoming appointments"
                 icon={<CalendarMonthRoundedIcon />}
                 color="#E6A23C"
+                onClick={() => navigateTo("Appointments")}
               />
 
               <StatCard
                 title="Profile Completion"
-                value="80%"
+                value={`${profileCompletionPct}%`}
                 subtitle="Keep your profile updated"
                 icon={<TrendingUpRoundedIcon />}
                 color="#845AD8"
+                onClick={() => navigateTo("My Profile")}
               />
             </Box>
 
@@ -1142,7 +1458,7 @@ export default function StudentDashboard() {
                   <Button
                     fullWidth
                     variant="outlined"
-                    onClick={() => navigateTo("My Profile")}
+                    onClick={editAccountProfile}
                     sx={{
                       mt: 2.5,
                       borderRadius: "10px",
@@ -1186,7 +1502,9 @@ export default function StudentDashboard() {
               }}
             >
               <CardContent sx={{ p: 3 }}>
-                {savedItems.length === 0 ? (
+                <BookmarkStatus model={bookmarks} />
+                <Button disabled={bookmarks.loading || bookmarks.busy} onClick={bookmarks.refresh}>Refresh saved internships</Button>
+                {bookmarks.loading ? <LinearProgress aria-label="Loading saved internships" /> : bookmarks.error || !bookmarks.available ? null : savedItems.length === 0 ? (
                   <Stack
                     sx={{
                       alignItems: "center",
@@ -1234,7 +1552,7 @@ export default function StudentDashboard() {
                   <Stack spacing={1.5}>
                     {savedItems.map((item) => (
                       <Stack
-                        key={item}
+                        key={item.id}
                         direction={{ xs: "column", sm: "row" }}
                         sx={{
                           alignItems: { xs: "flex-start", sm: "center" },
@@ -1270,7 +1588,7 @@ export default function StudentDashboard() {
                                 color: "#15384B",
                               }}
                             >
-                              {item}
+                              {item.internship?.title || 'Internship no longer available'}
                             </Typography>
 
                             <Typography
@@ -1279,20 +1597,20 @@ export default function StudentDashboard() {
                                 color: "#718692",
                               }}
                             >
-                              Saved opportunity
+                              {item.internship ? `${item.internship.companyName} · ${item.internship.location}` : 'This posting is closed or unavailable. You can remove the bookmark.'}
                             </Typography>
+                            {item.internship && (
+                              <Box sx={{ mt: 0.75 }}>
+                                <CompensationBadge row={item.internship as Record<string, unknown>} />
+                              </Box>
+                            )}
                           </Box>
                         </Stack>
 
-                        <Button
-                          onClick={() => toggleSaved(item)}
-                          sx={{
-                            color: "#D14C4C",
-                            textTransform: "none",
-                          }}
-                        >
-                          Remove
-                        </Button>
+                        <Stack direction="row" spacing={1}>
+                          {item.internship && <Button component={Link} href={`/internships/${item.id}`}>View Details</Button>}
+                          <BookmarkButton id={item.id} model={bookmarks} />
+                        </Stack>
                       </Stack>
                     ))}
                   </Stack>
@@ -1329,7 +1647,7 @@ export default function StudentDashboard() {
           <>
             <SectionHeading
               title="Notifications"
-              subtitle="Updates related to your HealthConnect account."
+              subtitle="Updates related to your MedBridge account."
             />
 
             <Card
@@ -1342,7 +1660,7 @@ export default function StudentDashboard() {
               <CardContent sx={{ p: 2 }}>
                 {[
                   {
-                    title: "Welcome to HealthConnect AI",
+                    title: "Welcome to MedBridge AI",
                     message:
                       "Explore healthcare opportunities and manage your student profile.",
                     time: "Welcome",
@@ -1421,6 +1739,17 @@ export default function StudentDashboard() {
           </>
         );
 
+      case "AI Career Tools":
+        return (
+          <>
+            <SectionHeading
+              title="AI Career Tools"
+              subtitle="Check internship CV alignment and polish wording while keeping every detail factual."
+            />
+            <AiCareerTools />
+          </>
+        );
+
       case "Settings":
         return (
           <>
@@ -1476,7 +1805,7 @@ export default function StudentDashboard() {
                       textTransform: "none",
                     }}
                   >
-                    Edit Profile
+                    My Profile
                   </Button>
 
                   <Button
@@ -1621,7 +1950,7 @@ export default function StudentDashboard() {
                       color: "#81939C",
                     }}
                   >
-                    HealthConnect AI / Student Portal
+                    MedBridge AI / Student Portal
                   </Typography>
                 </Box>
               </Stack>
@@ -1635,7 +1964,7 @@ export default function StudentDashboard() {
               >
                 <IconButton
                   aria-label="Notifications"
-                  onClick={() => navigateTo("Notifications")}
+                  onClick={(e) => setNotifAnchor(e.currentTarget)}
                   sx={{
                     width: 42,
                     height: 42,
@@ -1644,14 +1973,70 @@ export default function StudentDashboard() {
                     color: "#507283",
                   }}
                 >
-                  <NotificationsNoneRoundedIcon />
+                  <Badge badgeContent={applications.length} color="primary" max={9}>
+                    <NotificationsNoneRoundedIcon />
+                  </Badge>
                 </IconButton>
+                <Popover
+                  open={Boolean(notifAnchor)}
+                  anchorEl={notifAnchor}
+                  onClose={() => setNotifAnchor(null)}
+                  anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                  transformOrigin={{ vertical: "top", horizontal: "right" }}
+                  slotProps={{
+                    paper: { sx: { width: 320, p: 2, mt: 1, borderRadius: 3, border: "1px solid #E7EEF1" } },
+                  }}
+                >
+                  <Typography sx={{ fontWeight: 800, fontSize: 14, color: "#15384B", mb: 1 }}>
+                    Application Updates
+                  </Typography>
+                  <Divider sx={{ mb: 1 }} />
+                  {applications.length === 0 ? (
+                    <Typography sx={{ fontSize: 12.5, color: "#718692", py: 1.5 }}>
+                      No recent internship application updates yet.
+                    </Typography>
+                  ) : (
+                    <Stack spacing={1} sx={{ maxHeight: 260, overflowY: "auto" }}>
+                      {applications.slice(0, 5).map((app) => (
+                        <Box
+                          key={app.id}
+                          onClick={() => {
+                            setNotifAnchor(null);
+                            navigateTo("My Applications");
+                          }}
+                          sx={{
+                            p: 1.2,
+                            borderRadius: 2,
+                            cursor: "pointer",
+                            bgcolor: "#F8FAFC",
+                            "&:hover": { bgcolor: "#E7F7F5" },
+                          }}
+                        >
+                          <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: "#15384B" }}>
+                            {app.position}
+                          </Typography>
+                          <Typography sx={{ fontSize: 11.5, color: "#718692" }}>
+                            {app.company} · Status: {app.status}
+                          </Typography>
+                        </Box>
+                      ))}
+                    </Stack>
+                  )}
+                </Popover>
 
                 <Stack
                   direction="row"
                   spacing={1}
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Open student profile menu"
+                  onClick={(e) => setProfileAnchor(e.currentTarget)}
                   sx={{
                     alignItems: "center",
+                    cursor: "pointer",
+                    p: 0.5,
+                    borderRadius: 2,
+                    "&:hover": { bgcolor: "#F5F8FA" },
                   }}
                 >
                   <Avatar
@@ -1663,7 +2048,7 @@ export default function StudentDashboard() {
                       fontWeight: 700,
                     }}
                   >
-                    {profile.name.charAt(0)}
+                    {(profile.name || "S").charAt(0).toUpperCase()}
                   </Avatar>
 
                   <Box
@@ -1678,7 +2063,7 @@ export default function StudentDashboard() {
                         color: "#15384B",
                       }}
                     >
-                      {profile.name}
+                      {profile.name || "Student"}
                     </Typography>
 
                     <Typography
@@ -1691,6 +2076,40 @@ export default function StudentDashboard() {
                     </Typography>
                   </Box>
                 </Stack>
+                <Menu
+                  anchorEl={profileAnchor}
+                  open={Boolean(profileAnchor)}
+                  onClose={() => setProfileAnchor(null)}
+                  anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                  transformOrigin={{ vertical: "top", horizontal: "right" }}
+                >
+                  <MenuItem
+                    onClick={() => {
+                      setProfileAnchor(null);
+                      navigateTo("My Profile");
+                    }}
+                  >
+                    My Profile
+                  </MenuItem>
+                  <MenuItem
+                    onClick={() => {
+                      setProfileAnchor(null);
+                      navigateTo("Settings");
+                    }}
+                  >
+                    Settings
+                  </MenuItem>
+                  <Divider />
+                  <MenuItem
+                    onClick={() => {
+                      setProfileAnchor(null);
+                      handleLogout();
+                    }}
+                    sx={{ color: "error.main" }}
+                  >
+                    Logout
+                  </MenuItem>
+                </Menu>
               </Stack>
             </Stack>
           </Container>
@@ -1704,6 +2123,46 @@ export default function StudentDashboard() {
             maxWidth: 1600,
           }}
         >
+          {(() => {
+            const liveAppt = appointments.find(
+              (a) =>
+                a.status === "Confirmed" &&
+                getVideoCallWindowState(a.rawDate, a.time).isWithin30Mins,
+            );
+            if (!liveAppt) return null;
+            const win = getVideoCallWindowState(liveAppt.rawDate, liveAppt.time);
+            const isOnline =
+              liveAppt.visitType.toLowerCase() === "online" ||
+              Boolean(liveAppt.videoCallUrl);
+            return (
+              <Alert
+                severity={win.isWithinWindow ? "success" : "info"}
+                sx={{ mb: 2.5, borderRadius: 3, alignItems: "center" }}
+                action={
+                  isOnline && win.isWithinWindow ? (
+                    <Button
+                      component={Link}
+                      href={`/online?appointmentId=${encodeURIComponent(liveAppt.id)}`}
+                      size="small"
+                      variant="contained"
+                      sx={{
+                        bgcolor: "#07998F",
+                        textTransform: "none",
+                        fontWeight: 700,
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      Join Video Call Now
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {win.isWithinWindow ? "Live Now: " : "Upcoming Consultation: "}
+                <strong>{liveAppt.doctor}</strong> ({liveAppt.date} · {liveAppt.time}) —{" "}
+                {isOnline ? "Online Video Consultation" : "In-Clinic Visit"}.
+              </Alert>
+            );
+          })()}
           {notice && (
             <Alert
               severity="success"
@@ -1726,6 +2185,129 @@ export default function StudentDashboard() {
             {renderContent()}
           </motion.div>
 
+          <Dialog open={!!rateOrg} onClose={orgBusy ? undefined : () => setRateOrg(null)} maxWidth="xs" fullWidth>
+            <DialogTitle>Rate {rateOrg?.company}</DialogTitle>
+            <DialogContent>
+              {orgError && <Alert severity="error" sx={{ mb: 2 }}>{orgError}</Alert>}
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                Share your internship application or participation experience with this organization.
+              </Typography>
+              <Rating
+                value={orgRating}
+                onChange={(_, val) => setOrgRating(val || 5)}
+                size="large"
+                sx={{ mb: 2 }}
+              />
+              <TextField
+                fullWidth
+                multiline
+                rows={3}
+                label="Review comment"
+                placeholder="How was your experience?"
+                value={orgComment}
+                onChange={(e) => setOrgComment(e.target.value)}
+              />
+            </DialogContent>
+            <DialogActions>
+              <Button disabled={orgBusy} onClick={() => setRateOrg(null)}>Cancel</Button>
+              <Button
+                variant="contained"
+                disabled={orgBusy}
+                sx={{ bgcolor: "#07998F" }}
+                onClick={async () => {
+                  if (!rateOrg) return;
+                  setOrgBusy(true);
+                  setOrgError("");
+                  try {
+                    const res = await apiFetch(
+                      `/organizations/${encodeURIComponent(rateOrg.organizationId)}/reviews`,
+                      {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          rating: orgRating,
+                          comment: orgComment.trim(),
+                        }),
+                      },
+                    );
+                    const data = await res.json().catch(() => null);
+                    if (!res.ok) throw new Error(data?.message || "Could not submit review.");
+                    setRateOrg(null);
+                    setNotice("Thank you! Your organization review has been submitted.");
+                  } catch (e) {
+                    setOrgError(e instanceof Error ? e.message : "Could not submit review.");
+                  } finally {
+                    setOrgBusy(false);
+                  }
+                }}
+              >
+                {orgBusy ? "Submitting..." : "Submit Review"}
+              </Button>
+            </DialogActions>
+          </Dialog>
+
+          <ViewPrescriptionDialog
+            open={Boolean(rxAppointmentId)}
+            appointmentId={rxAppointmentId}
+            onClose={() => setRxAppointmentId(null)}
+          />
+
+          <Dialog open={!!rateDoctorTarget} onClose={docBusy ? undefined : () => setRateDoctorTarget(null)} maxWidth="xs" fullWidth>
+            <DialogTitle>Rate {rateDoctorTarget?.doctorName || "Doctor"}</DialogTitle>
+            <DialogContent>
+              {docError && <Alert severity="error" sx={{ mb: 2 }}>{docError}</Alert>}
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                Share your experience from your completed appointment.
+              </Typography>
+              <Rating value={docRating} onChange={(_, val) => setDocRating(val || 5)} size="large" sx={{ mb: 2 }} />
+              <TextField
+                fullWidth
+                multiline
+                rows={3}
+                label="Review comment"
+                placeholder="How was your consultation?"
+                value={docComment}
+                onChange={(e) => setDocComment(e.target.value)}
+              />
+            </DialogContent>
+            <DialogActions>
+              <Button disabled={docBusy} onClick={() => setRateDoctorTarget(null)}>Cancel</Button>
+              <Button
+                variant="contained"
+                disabled={docBusy}
+                sx={{ bgcolor: "#07998F" }}
+                onClick={async () => {
+                  if (!rateDoctorTarget) return;
+                  setDocBusy(true);
+                  setDocError("");
+                  try {
+                    const res = await apiFetch(
+                      `/doctors/${encodeURIComponent(rateDoctorTarget.doctorId)}/reviews`,
+                      {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          rating: docRating,
+                          comment: docComment.trim(),
+                        }),
+                      },
+                    );
+                    const data = await res.json().catch(() => null);
+                    if (!res.ok) throw new Error(data?.message || "Could not submit review.");
+                    setRateDoctorTarget(null);
+                    setNotice("Thank you! Your doctor review has been submitted.");
+                  } catch (e) {
+                    setDocError(e instanceof Error ? e.message : "Could not submit review.");
+                  } finally {
+                    setDocBusy(false);
+                  }
+                }}
+              >
+                {docBusy ? "Submitting..." : "Submit Review"}
+              </Button>
+            </DialogActions>
+          </Dialog>
+
           <Box
             sx={{
               mt: 4,
@@ -1740,11 +2322,22 @@ export default function StudentDashboard() {
                 textAlign: "center",
               }}
             >
-              © 2026 HealthConnect AI · Student Portal
+              © 2026 MedBridge AI · Student Portal
             </Typography>
           </Box>
         </Container>
       </Box>
+      <Snackbar
+        open={Boolean(notice)}
+        autoHideDuration={4500}
+        onClose={() => setNotice("")}
+      >
+        <Alert severity="success" onClose={() => setNotice("")}>
+          {notice}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }
+
+export default function AccountDashboardPage() { return <AccountProfile><StudentDashboard /></AccountProfile>; }

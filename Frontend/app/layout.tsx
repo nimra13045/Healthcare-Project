@@ -1,12 +1,14 @@
 
 import type { Metadata } from "next";
+import "./globals.css";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter";
 import ThemeRegistry from "./ThemeRegistry";
+import AuthProvider from '@/components/auth/AuthProvider';
 
 export const metadata: Metadata = {
-  title: "HealthConnect AI",
+  title: "MedBridge AI",
   description:
-    "Find verified healthcare professionals and book appointments with HealthConnect AI.",
+    "Find verified healthcare professionals and book appointments with MedBridge AI.",
 };
 
 export default function RootLayout({
@@ -18,7 +20,7 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <AppRouterCacheProvider>
-          <ThemeRegistry>{children}</ThemeRegistry>
+          <ThemeRegistry><AuthProvider>{children}</AuthProvider></ThemeRegistry>
         </AppRouterCacheProvider>
       </body>
     </html>

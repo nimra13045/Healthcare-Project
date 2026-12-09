@@ -1,18 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
 import {
-  Alert,
   Box,
   Button,
   Chip,
   Container,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Paper,
-  TextField,
   Typography,
 } from "@mui/material";
 
@@ -28,54 +21,11 @@ const prompts = [
   "General health questions",
 ];
 
-type ChatMessage = {
-  sender: "ai" | "user";
-  text: string;
-};
-
-const initialMessage: ChatMessage = {
-  sender: "ai",
-  text: "Hello! I am your HealthConnect AI Assistant. How can I help you today?",
-};
-
 export default function AIAssistantSection() {
   const router = useRouter();
-  const [chatOpen, setChatOpen] = useState(false);
-  const [inputMessage, setInputMessage] = useState("");
-  const [chatLog, setChatLog] = useState<ChatMessage[]>([
-    initialMessage,
-  ]);
-
-  const handleSendMessage = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
-    const userText = inputMessage.trim();
-
-    if (!userText) return;
-
-    setChatLog((previous) => [
-      ...previous,
-      { sender: "user", text: userText },
-    ]);
-
-    setInputMessage("");
-
-    // Demo response only. Connect a real AI API later.
-    window.setTimeout(() => {
-      setChatLog((previous) => [
-        ...previous,
-        {
-          sender: "ai",
-          text:
-            "Thank you for your question. I can provide general health information, but I cannot diagnose medical conditions. Please consult a qualified healthcare professional for personalized medical advice.",
-        },
-      ]);
-    }, 700);
-  };
 
   const handlePromptClick = (prompt: string) => {
-    setInputMessage(prompt);
-    setChatOpen(true);
+    router.push(`/AIassistant?q=${encodeURIComponent(prompt)}`);
   };
 
   return (
@@ -150,7 +100,7 @@ export default function AIAssistantSection() {
                     color:"#15384B"}}
                    
                   >
-                    HealthConnect AI Bot
+                    MedBridge AI Bot
                   </Typography>
 
                   <Typography
@@ -313,140 +263,6 @@ export default function AIAssistantSection() {
           </motion.div>
         </Box>
       </Container>
-
-      {/* Chat Dialog */}
-      <Dialog
-  open={chatOpen}
-  onClose={() => setChatOpen(false)}
-  fullWidth
-  maxWidth="sm"
-  fullScreen={false}
-  slotProps={{
-    paper: {
-      sx: {
-        borderRadius: { xs: "16px", sm: "24px" },
-        height: { xs: "min(650px, 85dvh)", sm: "600px" },
-        maxHeight: "90dvh",
-        display: "flex",
-        flexDirection: "column",
-        m: { xs: 1, sm: 2 },
-        width: { xs: "calc(100% - 16px)", sm: "auto" },
-      },
-    },
-  }}
->
-        <DialogTitle
-          sx={{
-            bgcolor: "#07998F",
-            color: "#FFFFFF",
-            display: "flex",
-            alignItems: "center",
-            gap: 1.5,
-          }}
-        >
-          <SmartToyIcon />
-
-          <Box>
-            <Typography sx= {{fontWeight:700 }} variant="subtitle1">
-              HealthConnect AI Assistant
-            </Typography>
-
-            <Typography variant="caption">
-              General health and wellness information
-            </Typography>
-          </Box>
-        </DialogTitle>
-
-        <DialogContent
-          sx={{
-            p: 2,
-            display: "flex",
-            flexDirection: "column",
-            gap: 2,
-            bgcolor: "#F8FBFC",
-            overflowY: "auto",
-            flex: 1,
-          }}
-        >
-          <Alert severity="info">
-            AI responses are for general information and do not
-            replace professional medical advice.
-          </Alert>
-
-          {chatLog.map((msg, index) => {
-            const isUser = msg.sender === "user";
-
-            return (
-              <Box
-                key={`${index}-${msg.sender}`}
-                sx={{
-                  alignSelf: isUser ? "flex-end" : "flex-start",
-                  bgcolor: isUser ? "#07998F" : "#FFFFFF",
-                  color: isUser ? "#FFFFFF" : "#15384B",
-                  p: 2,
-                  borderRadius: "16px",
-                  maxWidth: "85%",
-                  overflowWrap: "anywhere",
-                  boxShadow: "0 4px 12px rgba(0,0,0,0.05)",
-                  border: isUser ? "none" : "1px solid #E2E8F0",
-                }}
-              >
-                <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
-                  {msg.text}
-                </Typography>
-              </Box>
-            );
-          })}
-        </DialogContent>
-
-        <DialogActions
-          sx={{
-            p: { xs: 1.5, sm: 2 },
-            bgcolor: "#FFFFFF",
-            borderTop: "1px solid #E2E8F0",
-          }}
-        >
-          <Box
-            component="form"
-            onSubmit={handleSendMessage}
-            sx={{ display: "flex", width: "100%", gap: 1 }}
-          >
-           <TextField
-  fullWidth
-  size="small"
-  placeholder="Type your health question..."
-  value={inputMessage}
-  onChange={(e) => setInputMessage(e.target.value)}
-  slotProps={{
-    htmlInput: {
-      "aria-label": "Health question",
-    },
-  }}
-  sx={{
-    "& .MuiOutlinedInput-root": {
-      borderRadius: "16px",
-      bgcolor: "#FFFFFF",
-    },
-  }}
-/>
-
-            <Button
-              type="submit"
-              variant="contained"
-              aria-label="Send message"
-              disabled={!inputMessage.trim()}
-              sx={{
-                minWidth: 48,
-                borderRadius: "16px",
-                bgcolor: "#07998F",
-                "&:hover": { bgcolor: "#056F67" },
-              }}
-            >
-              <SendIcon fontSize="small" />
-            </Button>
-          </Box>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 }

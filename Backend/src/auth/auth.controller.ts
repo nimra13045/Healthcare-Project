@@ -1,4 +1,5 @@
-import { Controller, Post, Body } from '@nestjs/common';
+import { Controller, Post, Patch, Body, Get, Req, UseGuards } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
 import { AuthService } from './auth.service.js';
 import { UserRole } from '../users/user.entity.js';
 
@@ -6,13 +7,34 @@ import { UserRole } from '../users/user.entity.js';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @Get('me')
+  @UseGuards(AuthGuard('jwt'))
+  ownProfile(@Req() req: { user: { userId: string; role: UserRole } }) {
+    return this.authService.ownProfile(req.user.userId, req.user.role);
+  }
+
+  @Patch('me')
+  @UseGuards(AuthGuard('jwt'))
+  updateProfile(@Req() req: { user: { userId: string; role: UserRole } }, @Body() body: unknown) {
+    return this.authService.updateOwnProfile(req.user.userId, req.user.role, body);
+  }
+
+  @Get('session')
+  @UseGuards(AuthGuard('jwt'))
+  session(@Req() req: { user: { userId: string; email: string; role: UserRole } }) {
+    return { userId: req.user.userId, email: req.user.email, role: req.user.role };
+  }
+
   @Post('register')
   async register(
     @Body('email') email: string,
     @Body('password') pass: string,
     @Body('role') role?: UserRole,
+    @Body() profile?: unknown,
   ) {
-    return this.authService.register(email, pass, role);
+    return profile === undefined
+      ? this.authService.register(email, pass, role)
+      : this.authService.register(email, pass, role, profile);
   }
 
   @Post('login')

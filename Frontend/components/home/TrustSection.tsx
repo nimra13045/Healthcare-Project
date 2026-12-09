@@ -1,7 +1,7 @@
 
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Box,
   Container,
@@ -13,30 +13,81 @@ import VerifiedUserIcon from "@mui/icons-material/VerifiedUser";
 import FavoriteIcon from "@mui/icons-material/Favorite";
 import WorkIcon from "@mui/icons-material/Work";
 import BusinessIcon from "@mui/icons-material/Business";
-import { motion } from "framer-motion";
+import { motion, useInView, useReducedMotion } from "framer-motion";
 
 const stats = [
   {
     icon: <VerifiedUserIcon sx={{ fontSize: 36, color: "#07998F" }} />,
-    value: "10,000+",
+    target: 10000,
+    suffix: "+",
     label: "Verified Doctors",
   },
   {
     icon: <FavoriteIcon sx={{ fontSize: 36, color: "#07998F" }} />,
-    value: "50,000+",
+    target: 50000,
+    suffix: "+",
     label: "Happy Patients",
   },
   {
     icon: <WorkIcon sx={{ fontSize: 36, color: "#07998F" }} />,
-    value: "1,000+",
+    target: 1000,
+    suffix: "+",
     label: "Internship Opportunities",
   },
   {
     icon: <BusinessIcon sx={{ fontSize: 36, color: "#07998F" }} />,
-    value: "500+",
+    target: 500,
+    suffix: "+",
     label: "Healthcare Organizations",
   },
 ];
+
+function AnimatedCounter({
+  target,
+  suffix = "+",
+  durationMs = 1600,
+}: {
+  target: number;
+  suffix?: string;
+  durationMs?: number;
+}) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const inView = useInView(ref, { once: false, amount: 0.3 });
+  const reducedMotion = useReducedMotion();
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      setCount(target);
+      return;
+    }
+    if (!inView) {
+      setCount(0);
+      return;
+    }
+    let rafId = 0;
+    let startTs = 0;
+    const step = (ts: number) => {
+      if (!startTs) startTs = ts;
+      const elapsed = ts - startTs;
+      const progress = Math.min(1, elapsed / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setCount(Math.round(target * eased));
+      if (progress < 1) {
+        rafId = requestAnimationFrame(step);
+      }
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [inView, target, durationMs, reducedMotion]);
+
+  return (
+    <span ref={ref}>
+      {count.toLocaleString()}
+      {suffix}
+    </span>
+  );
+}
 
 export default function TrustSection() {
   return (
@@ -148,7 +199,7 @@ export default function TrustSection() {
                       mb: 1,
                     }}
                   >
-                    {stat.value}
+                    {!stat.target ? "0+" : <AnimatedCounter target={stat.target} suffix={stat.suffix} />}
                   </Typography>
 
                   <Typography

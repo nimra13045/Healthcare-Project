@@ -1,21 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+
+
+import { Suspense, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import "./finddoctor.css";
 import {
   Avatar,
   Box,
   Button,
-  Card,
-  CardContent,
   Checkbox,
   Chip,
   Container,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Drawer,
   FormControl,
   IconButton,
@@ -23,12 +19,13 @@ import {
   MenuItem,
   Pagination,
   Paper,
-  Rating,
   Select,
+  Snackbar,
   TextField,
   Typography,
   Alert,
 } from "@mui/material";
+import { useAuth } from "@/components/auth/AuthProvider";
 
 import type { SelectChangeEvent } from "@mui/material/Select";
 
@@ -48,50 +45,15 @@ import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import SupportAgentOutlinedIcon from "@mui/icons-material/SupportAgentOutlined";
 import PersonIcon from "@mui/icons-material/Person";
-import { useRouter } from "next/navigation";
-import { doctors as doctorData } from "@/data/doctor";
+
+import { useDoctors } from "@/components/doctors/useDoctors";
+import type { DoctorView as Doctor } from "@/lib/doctors-api";
 import Navbar from "@/components/layout/Navbar";
 
 
-type Doctor = {
-  id: number;
-  name: string;
-  qualification: string;
-  specialty: string;
-  rating: number;
-  reviews: number;
-  experience: number;
-  fee: number;
-  location: string;
-  city: string;
-  gender: string;
-  image: string;
-  online: boolean;
-  inClinic: boolean;
-};
-
-// Use the shared doctor data instead of maintaining a second hardcoded list.
-const doctors: Doctor[] = doctorData.map((doctor) => ({
-  id: doctor.id,
-  name: doctor.name,
-  qualification: doctor.qualifications,
-  specialty: doctor.specialty,
-  rating: doctor.rating,
-  reviews: doctor.reviews,
-  experience: doctor.experience,
-  fee: doctor.fee,
-  location: doctor.address,
-  city: doctor.city,
-  gender: doctor.gender,
-  image: doctor.image,
-  online: doctor.consultationTypes.includes("Online"),
-  inClinic: doctor.consultationTypes.includes("Physical"),
-}));
-
-const specialties = Array.from(
-  new Set(doctorData.map((doctor) => doctor.specialty))
-);
-
+import { useRouter, useSearchParams } from "next/navigation";
+import SearchOption from "@/components/doctors/SearchOption";
+import { PAKISTANI_CITIES, SPECIALIZATIONS, canonicalCity, canonicalSpecialization, searchOptions, matchesDoctorSearch } from "@/lib/doctor-search";
 const inputSx = {
   "& .MuiOutlinedInput-root": {
     borderRadius: "9px",
@@ -134,6 +96,7 @@ function Benefit({
 }
 
 function HeroSection({
+  specialties, cities,
   search,
   setSearch,
   specialty,
@@ -142,6 +105,7 @@ function HeroSection({
   setCity,
   onSearch,
 }: {
+  specialties: string[]; cities: string[];
   search: string;
   setSearch: (value: string) => void;
   specialty: string;
@@ -183,6 +147,7 @@ function HeroSection({
               }}
               sx={inputSx}
               slotProps={{
+                htmlInput: { suppressHydrationWarning: true },
                 input: {
                   startAdornment: (
                     <InputAdornment position="start">
@@ -193,46 +158,8 @@ function HeroSection({
               }}
             />
 
-            <FormControl fullWidth size="small">
-              <Select
-                displayEmpty
-                value={specialty}
-                onChange={(e: SelectChangeEvent) =>
-                  setSpecialty(e.target.value)
-                }
-                sx={inputSx}
-              >
-                <MenuItem value="">
-                  All Specializations
-                </MenuItem>
-                {specialties.map((item) => (
-                  <MenuItem key={item} value={item}>
-                    {item}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-
-            <FormControl fullWidth size="small">
-              <Select
-                displayEmpty
-                value={city}
-                onChange={(e: SelectChangeEvent) =>
-                  setCity(e.target.value)
-                }
-                sx={inputSx}
-              >
-                <MenuItem value="">All Cities</MenuItem>
-                {Array.from(new Set(doctorData.map((doctor) => doctor.city))).map(
-                  (item) => (
-                    <MenuItem key={item} value={item}>
-                      {item}
-                    </MenuItem>
-                  )
-                )}
-              </Select>
-            </FormControl>
-
+            <SearchOption options={specialties} value={specialty} onChange={setSpecialty} label="Specialization" allLabel="All Specializations" sx={inputSx} />
+            <SearchOption options={cities} value={city} onChange={setCity} label="City" allLabel="All Cities" sx={inputSx} />
             <Button
               className="search-btn"
               onClick={onSearch}
@@ -264,12 +191,12 @@ function HeroSection({
           <Benefit
             icon={<VerifiedOutlinedIcon />}
             title="Verified Doctors"
-            subtitle="Background Checked"
+            subtitle="Admin Reviewed"
           />
           <Benefit
             icon={<FavoriteBorderIcon />}
             title="Transparent Fees"
-            subtitle="No Hidden Charges"
+            subtitle="Doctor-provided Fees"
           />
           <Benefit
             icon={<AccessTimeOutlinedIcon />}
@@ -283,6 +210,7 @@ function HeroSection({
 }
 
 function FilterSection({
+  specialties, cities,
   selectedSpecialties,
   setSelectedSpecialties,
   city,
@@ -295,6 +223,7 @@ function FilterSection({
   setFee,
   onReset,
 }: {
+  specialties: string[]; cities: string[];
   selectedSpecialties: string[];
   setSelectedSpecialties: (value: string[]) => void;
   city: string;
@@ -338,7 +267,7 @@ function FilterSection({
         <Typography className="filter-title">
           <FilterAltOutlinedIcon /> Filters
         </Typography>
-        <Button className="clear-btn" onClick={onReset}>
+        <Button className="clear-btn" onClick={() => {setSpecialtySearch(""); setShowMore(false); onReset();}}>
           Clear All
         </Button>
       </Box>
@@ -365,12 +294,12 @@ function FilterSection({
         }}
       />
 
-      <Box className="checkbox-list">
+      <Box className="checkbox-list" sx={{maxHeight:280,overflowY:"auto"}}>
         {visibleSpecialties.map((item) => (
           <Box className="checkbox-row" key={item}>
             <Checkbox
               size="small"
-              checked={selectedSpecialties.includes(item)}
+              slotProps={{input:{"aria-label":item}}} checked={selectedSpecialties.includes(item)}
               onChange={() => toggleSpecialty(item)}
             />
             <Typography>{item}</Typography>
@@ -389,23 +318,7 @@ function FilterSection({
         City
       </Typography>
 
-      <TextField
-        select
-        fullWidth
-        size="small"
-        value={city}
-        onChange={(e) => setCity(e.target.value)}
-        sx={inputSx}
-      >
-        <MenuItem value="">All Cities</MenuItem>
-        {Array.from(new Set(doctorData.map((doctor) => doctor.city))).map(
-          (item) => (
-            <MenuItem key={item} value={item}>
-              {item}
-            </MenuItem>
-          )
-        )}
-      </TextField>
+      <SearchOption options={cities} value={city} onChange={setCity} label="City" allLabel="All Cities" sx={inputSx} />
 
       <Typography className="filter-label section-gap">
         Gender Preference
@@ -458,7 +371,7 @@ function FilterSection({
         <MenuItem value="">Any Fee</MenuItem>
         <MenuItem value="0-1499">Under PKR 1,500</MenuItem>
         <MenuItem value="1500-2500">PKR 1,500–2,500</MenuItem>
-        <MenuItem value="2501-10000">Above PKR 2,500</MenuItem>
+        <MenuItem value="2501-Infinity">Above PKR 2,500</MenuItem>
       </TextField>
 
       <Button
@@ -481,7 +394,7 @@ function DoctorCard({
 }: {
   doctor: Doctor;
   favorite: boolean;
-  onFavorite: (id: number) => void;
+  onFavorite: (id: string) => void;
   onBookClick: (doctor: Doctor) => void;
 }) {
   return (
@@ -542,18 +455,21 @@ function DoctorCard({
 
         <Typography className="doctor-meta">
           <StarRoundedIcon className="rating-star" />
-          <b>{doctor.rating.toFixed(1)}</b>
-          <span>({doctor.reviews} reviews)</span>
+          <b>
+            {doctor.reviewCount > 0
+              ? `${doctor.averageRating} (${doctor.reviewCount} review${doctor.reviewCount === 1 ? "" : "s"})`
+              : "No reviews yet"}
+          </b>
         </Typography>
 
         <Typography className="doctor-meta">
           <WorkIcon />
-          {doctor.experience}+ years experience
+          {doctor.experience === null ? "Experience not provided" : `${doctor.experience} years experience`}
         </Typography>
 
         <Typography className="doctor-meta">
           <LocationOnOutlinedIcon />
-          PKR {doctor.fee.toLocaleString()} consultation fee
+          {doctor.fee === null ? "Fee not provided" : `PKR ${doctor.fee.toLocaleString()} consultation fee`}
         </Typography>
 
         <Typography className="doctor-meta">
@@ -670,16 +586,21 @@ function TrustSection() {
   );
 }
 
-export default function FindDoctorPage() {
+function Directory({ initial }: { initial: {search:string;specialty:string;city:string;doctorId?:string} }) {
   const router = useRouter();
-  const [search, setSearch] = useState("");
-  const [heroSpecialty, setHeroSpecialty] = useState("");
-  const [heroCity, setHeroCity] = useState("");
+  const { session } = useAuth();
+  const [roleNotice, setRoleNotice] = useState("");
+  const { doctors, loading, error, retry } = useDoctors();
+  const specialties = searchOptions(SPECIALIZATIONS, doctors.map(d => d.specialty), canonicalSpecialization);
+  const cities = searchOptions(PAKISTANI_CITIES, doctors.map(d => d.city), canonicalCity);
 
-  const [selectedSpecialties, setSelectedSpecialties] = useState<string[]>(
-    []
-  );
-  const [city, setCity] = useState("");
+  const [search, setSearch] = useState(initial.search);
+  const [appliedSearch, setAppliedSearch] = useState(initial.search);
+  const [heroSpecialty, setHeroSpecialty] = useState(initial.specialty);
+  const [heroCity, setHeroCity] = useState(initial.city);
+
+  const [selectedSpecialties, setSelectedSpecialties] = useState<string[]>(initial.specialty ? [initial.specialty] : []);
+  const [city, setCity] = useState(initial.city);
   const [gender, setGender] = useState("Any");
   const [consultation, setConsultation] = useState<string[]>([
     "Online",
@@ -688,20 +609,17 @@ export default function FindDoctorPage() {
   const [fee, setFee] = useState("");
   const [sort, setSort] = useState("relevant");
   const [page, setPage] = useState(1);
-  const [favorites, setFavorites] = useState<number[]>([]);
+  const [selectedDoctorId, setSelectedDoctorId] = useState(initial.doctorId || "");
+  const [favorites, setFavorites] = useState<string[]>([]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [mobileDrawerMode, setMobileDrawerMode] = useState<"filter" | "sort">("filter");
 
   // Booking & Login Check States
-  const [selectedDoctor, setSelectedDoctor] = useState<Doctor | null>(null);
-  const [loginError, setLoginError] = useState("");
-  const [bookingSuccess, setBookingSuccess] = useState(false);
-  const [patientName, setPatientName] = useState("");
-  const [appointmentDate, setAppointmentDate] = useState("");
-  const [visitReason, setVisitReason] = useState("");
-
   const resetFilters = () => {
     setSearch("");
+    setAppliedSearch("");
+    setSelectedDoctorId("");
+    router.replace("/finddoctor", {scroll:false});
     setHeroSpecialty("");
     setHeroCity("");
     setSelectedSpecialties([]);
@@ -714,46 +632,17 @@ export default function FindDoctorPage() {
   };
 
   const handleBookClick = (doctor: Doctor) => {
-    const isLoggedIn = localStorage.getItem("isLoggedIn") === "true";
-
-    if (!isLoggedIn) {
-      setLoginError("You must be logged in to book an appointment. Please sign in first.");
-      setSelectedDoctor(doctor);
+    if (session && session.role !== "patient" && session.role !== "student") {
+      setRoleNotice("Appointment booking is available for Patient and Student accounts.");
       return;
     }
-
-    setLoginError("");
-    setSelectedDoctor(doctor);
-  };
-
-  const closeBookingDialog = () => {
-    setSelectedDoctor(null);
-    setBookingSuccess(false);
-    setLoginError("");
-    setPatientName("");
-    setAppointmentDate("");
-    setVisitReason("");
-  };
-
-  const handleBookSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setBookingSuccess(true);
+    router.push(`/book-appointment?id=${encodeURIComponent(doctor.id)}`);
   };
 
   const filteredDoctors = useMemo(() => {
     let result = doctors.filter((doctor) => {
-      const query = search.trim().toLowerCase();
-
-      const searchMatch =
-        !query ||
-        doctor.name.toLowerCase().includes(query) ||
-        doctor.specialty.toLowerCase().includes(query);
-
-      const specialtyMatch =
-        selectedSpecialties.length === 0 ||
-        selectedSpecialties.includes(doctor.specialty);
-
-      const cityMatch = !city || doctor.city === city;
+      if (selectedDoctorId && doctor.id !== selectedDoctorId) return false;
+      const searchMatch = matchesDoctorSearch(doctor, appliedSearch, selectedSpecialties, city);
 
       const genderMatch =
         gender === "Any" || doctor.gender === gender;
@@ -762,39 +651,36 @@ export default function FindDoctorPage() {
         if (!fee) return true;
 
         const [min, max] = fee.split("-").map(Number);
-        return doctor.fee >= min && doctor.fee <= max;
+        return doctor.fee !== null && doctor.fee >= min && doctor.fee <= max;
       })();
 
       const consultationMatch =
-        consultation.length === 0 ||
+        consultation.length === 0 || consultation.length === 2 ||
         (consultation.includes("Online") && doctor.online) ||
         (consultation.includes("In-Clinic") && doctor.inClinic);
 
       return (
         searchMatch &&
-        specialtyMatch &&
-        cityMatch &&
         genderMatch &&
         feeMatch &&
         consultationMatch
       );
     });
 
-    if (sort === "rating") {
-      result = [...result].sort((a, b) => b.rating - a.rating);
-    } else if (sort === "fee-low") {
-      result = [...result].sort((a, b) => a.fee - b.fee);
+    if (sort === "fee-low") {
+      result = [...result].sort((a, b) => (a.fee ?? Infinity) - (b.fee ?? Infinity));
     } else if (sort === "experience") {
       result = [...result].sort(
-        (a, b) => b.experience - a.experience
+        (a, b) => (b.experience ?? -1) - (a.experience ?? -1)
       );
     }
 
     return result;
-  }, [search, selectedSpecialties, city, gender, fee, consultation, sort]);
+  }, [doctors, selectedDoctorId, appliedSearch, selectedSpecialties, city, gender, fee, consultation, sort]);
 
   const handleSearch = () => {
     setSearch((previous) => previous.trim());
+    setAppliedSearch(search.trim());
     setSelectedSpecialties(heroSpecialty ? [heroSpecialty] : []);
     setCity(heroCity);
     setPage(1);
@@ -811,7 +697,7 @@ export default function FindDoctorPage() {
     page * pageSize
   );
 
-  const toggleFavorite = (id: number) => {
+  const toggleFavorite = (id: string) => {
     setFavorites((previous) =>
       previous.includes(id)
         ? previous.filter((item) => item !== id)
@@ -822,8 +708,10 @@ export default function FindDoctorPage() {
   return (
     <Box className="health-page">
       <Navbar />
+      {loading && <Alert severity="info">Loading verified doctors?</Alert>}
+      {error && <Alert severity="error" action={<Button onClick={retry}>Retry</Button>}>{error}</Alert>}
 
-      <HeroSection
+      <HeroSection specialties={specialties} cities={cities}
         search={search}
         setSearch={setSearch}
         specialty={heroSpecialty}
@@ -841,15 +729,17 @@ export default function FindDoctorPage() {
         <Box className="directory-layout">
           {/* Desktop-only sidebar. Mobile users access these filters through the drawer below. */}
           <Box sx={{ display: { xs: "none", md: "block" } }}>
-            <FilterSection
+            <FilterSection specialties={specialties} cities={cities}
               selectedSpecialties={selectedSpecialties}
               setSelectedSpecialties={(value) => {
                 setSelectedSpecialties(value);
+                setHeroSpecialty(value.length === 1 ? value[0] : "");
                 setPage(1);
               }}
               city={city}
               setCity={(value) => {
                 setCity(value);
+                setHeroCity(value);
                 setPage(1);
               }}
               gender={gender}
@@ -922,7 +812,6 @@ export default function FindDoctorPage() {
                     sx={{ minWidth: 145, fontSize: 12 }}
                   >
                     <MenuItem value="relevant">Most Relevant</MenuItem>
-                    <MenuItem value="rating">Highest Rated</MenuItem>
                     <MenuItem value="fee-low">Lowest Fee</MenuItem>
                     <MenuItem value="experience">Most Experienced</MenuItem>
                   </Select>
@@ -945,9 +834,9 @@ export default function FindDoctorPage() {
             ) : (
               <Paper className="empty-state" elevation={0}>
                 <SearchIcon sx={{ fontSize: 42, color: "#079b91" }} />
-                <Typography variant="h6">No doctors found</Typography>
+                <Typography variant="h6">{loading ? "Loading doctors?" : error ? "Doctor list unavailable" : "No doctors found"}</Typography>
                 <Typography>
-                  Try changing your search or filters.
+                  {loading ? "Please wait." : error ? "Use Retry above to load the doctor list." : "Try changing your search or filters."}
                 </Typography>
                 <Button
                   className="search-btn"
@@ -957,6 +846,16 @@ export default function FindDoctorPage() {
                 </Button>
               </Paper>
             )}
+            <Snackbar
+              open={Boolean(roleNotice)}
+              autoHideDuration={4500}
+              onClose={() => setRoleNotice("")}
+              anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+            >
+              <Alert severity="info" onClose={() => setRoleNotice("")} sx={{ width: "100%" }}>
+                {roleNotice}
+              </Alert>
+            </Snackbar>
 
             {filteredDoctors.length > pageSize && (
               <Box className="pagination-container">
@@ -1004,15 +903,17 @@ export default function FindDoctorPage() {
         </Box>
 
         {mobileDrawerMode === "filter" ? (
-          <FilterSection
+          <FilterSection specialties={specialties} cities={cities}
             selectedSpecialties={selectedSpecialties}
             setSelectedSpecialties={(value) => {
               setSelectedSpecialties(value);
+                setHeroSpecialty(value.length === 1 ? value[0] : "");
               setPage(1);
             }}
             city={city}
             setCity={(value) => {
               setCity(value);
+                setHeroCity(value);
               setPage(1);
             }}
             gender={gender}
@@ -1042,7 +943,6 @@ export default function FindDoctorPage() {
             </Typography>
             {[
               { value: "relevant", label: "Most Relevant" },
-              { value: "rating", label: "Highest Rated" },
               { value: "fee-low", label: "Lowest Fee" },
               { value: "experience", label: "Most Experienced" },
             ].map((option) => (
@@ -1074,152 +974,16 @@ export default function FindDoctorPage() {
         )}
       </Drawer>
 
-      {/* Appointment Booking Dialog with Login Check */}
-      <Dialog
-        open={Boolean(selectedDoctor)}
-        onClose={closeBookingDialog}
-        maxWidth="sm"
-        fullWidth
-        slotProps={{
-          paper: {
-            sx: {
-              borderRadius: "24px",
-              p: { xs: 1, sm: 2 },
-            },
-          },
-        }}
-      >
-        {selectedDoctor && (
-          <>
-         <DialogTitle component="div">
-  <Typography
-    variant="h5"
-    sx={{ fontWeight: 800, color: "#15384B" }}
-  >
-    Book Appointment with {selectedDoctor.name}
-  </Typography>
 
-  <Typography
-    variant="body2"
-    sx={{ color: "#079b91", fontWeight: 600, mt: 0.5 }}
-  >
-    {selectedDoctor.specialty} • {selectedDoctor.location}
-  </Typography>
-</DialogTitle>
-
-            <DialogContent>
-              {loginError ? (
-                <Box sx={{ my: 2 }}>
-                  <Alert severity="error" sx={{ mb: 3 }}>
-                    {loginError}
-                  </Alert>
-                  <Button
-                    fullWidth
-                    variant="contained"
-                    onClick={() => router.push("/login")}
-                    sx={{
-                      bgcolor: "#079b91",
-                      fontWeight: 700,
-                      borderRadius: "12px",
-                      py: 1.2,
-                      "&:hover": { bgcolor: "#056f67" },
-                    }}
-                  >
-                    Go to Login / Register
-                  </Button>
-                </Box>
-              ) : bookingSuccess ? (
-                <Alert severity="success" sx={{ my: 2 }}>
-                  Demo request submitted for {selectedDoctor.name}. No
-                  appointment has been saved to a database yet.
-                </Alert>
-              ) : (
-                <Box
-                  component="form"
-                  onSubmit={handleBookSubmit}
-                  sx={{
-                    mt: 1,
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 2.5,
-                  }}
-                >
-                  <TextField
-                    label="Patient Full Name"
-                    fullWidth
-                    required
-                    value={patientName}
-                    onChange={(event) => setPatientName(event.target.value)}
-                  />
-
-                  <TextField
-                    label="Preferred Appointment Date & Time"
-                    type="datetime-local"
-                    fullWidth
-                    required
-                    slotProps={{ inputLabel: { shrink: true } }}
-                    value={appointmentDate}
-                    onChange={(event) =>
-                      setAppointmentDate(event.target.value)
-                    }
-                  />
-
-                  <TextField
-                    label="Reason for Visit / Symptoms"
-                    multiline
-                    rows={3}
-                    fullWidth
-                    value={visitReason}
-                    onChange={(event) => setVisitReason(event.target.value)}
-                    placeholder="Briefly describe your reason for visiting..."
-                  />
-
-                  <DialogActions sx={{ px: 0, pt: 1 }}>
-                    <Button
-                      onClick={closeBookingDialog}
-                      sx={{ color: "#507283", fontWeight: 600 }}
-                    >
-                      Cancel
-                    </Button>
-
-                    <Button
-                      type="submit"
-                      variant="contained"
-                      sx={{
-                        bgcolor: "#079b91",
-                        fontWeight: 700,
-                        borderRadius: "12px",
-                        px: 3,
-                        py: 1,
-                        "&:hover": { bgcolor: "#056f67" },
-                      }}
-                    >
-                      Submit Request
-                    </Button>
-                  </DialogActions>
-                </Box>
-              )}
-
-              {bookingSuccess && (
-                <Button
-                  fullWidth
-                  variant="contained"
-                  onClick={closeBookingDialog}
-                  sx={{
-                    mt: 2,
-                    bgcolor: "#079b91",
-                    "&:hover": { bgcolor: "#056f67" },
-                  }}
-                >
-                  Done
-                </Button>
-              )}
-            </DialogContent>
-          </>
-        )}
-      </Dialog>
 
       <TrustSection />
     </Box>
   );
+}
+function DirectoryFromUrl() {
+  const params = useSearchParams();
+  return <Directory key={params.toString()} initial={{search:params.get("q") || "",specialty:canonicalSpecialization(params.get("specialization") || ""),city:canonicalCity(params.get("city") || ""),doctorId:params.get("doctorId") || ""}} />;
+}
+export default function FindDoctorPage() {
+  return <Suspense fallback={<Alert severity="info">Loading doctor search?</Alert>}><DirectoryFromUrl /></Suspense>;
 }
