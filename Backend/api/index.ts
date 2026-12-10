@@ -1,4 +1,26 @@
 import 'reflect-metadata';
+
+if (typeof (globalThis as any).DOMMatrix === 'undefined') {
+  (globalThis as any).DOMMatrix = class DOMMatrix {
+    constructor() {}
+    transformPoint(p: any) {
+      return p;
+    }
+    scale() {
+      return this;
+    }
+    translate() {
+      return this;
+    }
+    rotate() {
+      return this;
+    }
+    invertSelf() {
+      return this;
+    }
+  };
+}
+
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from '../src/app.module.js';
