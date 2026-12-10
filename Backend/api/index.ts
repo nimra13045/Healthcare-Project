@@ -1,58 +1,86 @@
 import 'reflect-metadata';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-if (typeof (globalThis as any).DOMMatrix === 'undefined') {
-  (globalThis as any).DOMMatrix = class DOMMatrix {
-    constructor() {}
-    transformPoint(p: any) {
-      return p;
+const g = globalThis as any;
+
+function installPolyfills() {
+  if (!g.DOMMatrix) {
+    class PolyfillDOMMatrix {
+      a = 1;
+      b = 0;
+      c = 0;
+      d = 1;
+      e = 0;
+      f = 0;
+      constructor(_init?: any) {}
+      transformPoint(p: any) {
+        return p;
+      }
+      scale() {
+        return this;
+      }
+      translate() {
+        return this;
+      }
+      rotate() {
+        return this;
+      }
+      invertSelf() {
+        return this;
+      }
+      multiply() {
+        return this;
+      }
     }
-    scale() {
-      return this;
+    g.DOMMatrix = PolyfillDOMMatrix;
+    (global as any).DOMMatrix = PolyfillDOMMatrix;
+  }
+
+  if (!g.ImageData) {
+    class PolyfillImageData {
+      width: number;
+      height: number;
+      data: Uint8ClampedArray;
+      constructor(width: number, height: number) {
+        this.width = width;
+        this.height = height;
+        this.data = new Uint8ClampedArray(width * height * 4);
+      }
     }
-    translate() {
-      return this;
+    g.ImageData = PolyfillImageData;
+    (global as any).ImageData = PolyfillImageData;
+  }
+
+  if (!g.Path2D) {
+    class PolyfillPath2D {
+      constructor(_path?: any) {}
+      addPath() {}
+      closePath() {}
+      moveTo() {}
+      lineTo() {}
+      bezierCurveTo() {}
+      quadraticCurveTo() {}
+      rect() {}
     }
-    rotate() {
-      return this;
-    }
-    invertSelf() {
-      return this;
-    }
-  };
+    g.Path2D = PolyfillPath2D;
+    (global as any).Path2D = PolyfillPath2D;
+  }
 }
 
-if (typeof (globalThis as any).ImageData === 'undefined') {
-  (globalThis as any).ImageData = class ImageData {
-    width: number;
-    height: number;
-    data: Uint8ClampedArray;
-    constructor(width: number, height: number) {
-      this.width = width;
-      this.height = height;
-      this.data = new Uint8ClampedArray(width * height * 4);
-    }
-  };
-}
-
-if (typeof (globalThis as any).Path2D === 'undefined') {
-  (globalThis as any).Path2D = class Path2D {
-    constructor() {}
-    addPath() {}
-    closePath() {}
-    moveTo() {}
-    lineTo() {}
-    bezierCurveTo() {}
-    quadraticCurveTo() {}
-    rect() {}
-  };
-}
+installPolyfills();
 
 let cachedHandler: any;
 
 async function getHandler() {
   if (!cachedHandler) {
-    const { NestFactory } = await import('@nestjs/core');
-    const { AppModule } = await import('../src/app.module.js');
+    installPolyfills();
+
+    const loaderUrl = pathToFileURL(path.join(__dirname, 'load-app.mjs')).href;
+    const loader = await import(loaderUrl);
+    const { NestFactory } = await loader.loadNestCore();
+    const { AppModule } = await loader.loadAppModule();
 
     const app = await NestFactory.create(AppModule);
 
