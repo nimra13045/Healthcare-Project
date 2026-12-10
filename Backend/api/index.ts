@@ -41,6 +41,15 @@ async function getHandler() {
 }
 
 export default async function handler(req: any, res: any) {
-  const expressApp = await getHandler();
-  return expressApp(req, res);
+  try {
+    const expressApp = await getHandler();
+    return expressApp(req, res);
+  } catch (err: any) {
+    console.error('SERVERLESS_BOOT_ERROR:', err?.message || err, err?.stack || '');
+    cachedHandler = null;
+    res.status(500).json({
+      message: 'Backend initialization error',
+      error: err?.message || String(err),
+    });
+  }
 }
