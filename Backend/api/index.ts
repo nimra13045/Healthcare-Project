@@ -21,15 +21,40 @@ if (typeof (globalThis as any).DOMMatrix === 'undefined') {
   };
 }
 
-import { NestFactory } from '@nestjs/core';
-import type { NestExpressApplication } from '@nestjs/platform-express';
-import { AppModule } from '../src/app.module.js';
+if (typeof (globalThis as any).ImageData === 'undefined') {
+  (globalThis as any).ImageData = class ImageData {
+    width: number;
+    height: number;
+    data: Uint8ClampedArray;
+    constructor(width: number, height: number) {
+      this.width = width;
+      this.height = height;
+      this.data = new Uint8ClampedArray(width * height * 4);
+    }
+  };
+}
+
+if (typeof (globalThis as any).Path2D === 'undefined') {
+  (globalThis as any).Path2D = class Path2D {
+    constructor() {}
+    addPath() {}
+    closePath() {}
+    moveTo() {}
+    lineTo() {}
+    bezierCurveTo() {}
+    quadraticCurveTo() {}
+    rect() {}
+  };
+}
 
 let cachedHandler: any;
 
 async function getHandler() {
   if (!cachedHandler) {
-    const app = await NestFactory.create<NestExpressApplication>(AppModule);
+    const { NestFactory } = await import('@nestjs/core');
+    const { AppModule } = await import('../src/app.module.js');
+
+    const app = await NestFactory.create(AppModule);
 
     const allowedOrigins = [
       'http://localhost:3000',
@@ -40,7 +65,10 @@ async function getHandler() {
     ].filter(Boolean) as string[];
 
     app.enableCors({
-      origin: (origin, callback) => {
+      origin: (
+        origin: string | undefined,
+        callback: (err: Error | null, allow?: boolean) => void,
+      ) => {
         if (
           !origin ||
           allowedOrigins.includes(origin) ||
@@ -67,7 +95,11 @@ export default async function handler(req: any, res: any) {
     const expressApp = await getHandler();
     return expressApp(req, res);
   } catch (err: any) {
-    console.error('SERVERLESS_BOOT_ERROR:', err?.message || err, err?.stack || '');
+    console.error(
+      'SERVERLESS_BOOT_ERROR:',
+      err?.message || err,
+      err?.stack || '',
+    );
     cachedHandler = null;
     res.status(500).json({
       message: 'Backend initialization error',
