@@ -398,7 +398,10 @@ export class AiService {
   private async callGeminiRest(
     payload: {
       systemInstruction?: { parts: Array<{ text: string }> };
-      contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>;
+      contents: Array<{
+        role: 'user' | 'model';
+        parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>;
+      }>;
       generationConfig?: Record<string, unknown>;
     },
     timeoutMs = 18000,
@@ -1029,9 +1032,10 @@ export class AiService {
     return { deleted: true, id };
   }
 
-  async getAppointmentResponse(
+ async getAppointmentResponse(
     userQuery: string,
     messages: Array<{ role: 'user' | 'assistant'; text: string }> = [],
+    image?: { base64: string; mimeType: string },
   ): Promise<AiAppointmentReply> {
     const ctx = await this.loadLivePlatformContext();
     const fallbackSuggestions = this.selectMatchingSuggestions(userQuery, ctx.verifiedDoctors, ctx.inactiveDoctors);
@@ -1120,6 +1124,7 @@ export class AiService {
         '- When the user asks about today\'s timings (e.g., "today timing"), state today\'s exact schedule hours for verified doctors from LIVE VERIFIED DOCTORS even if slots are booked/closed.',
         '- When the user asks about platform purpose, student features, internships, or hospitals without requesting a doctor appointment, answer clearly and return "recommendedSlotIds": [].',
         '- EMERGENCY SAFETY FIRST: If the user reports acute chest/heart pain ("pain in my heart"), difficulty breathing (saans lene mein takleef), severe bleeding, or fainting, immediately advise calling 1122 or visiting the nearest ER, never prescribe medication, and return "recommendedSlotIds": [].',
+        '- IMAGE ANALYSIS RULE: When an image is attached (such as a lab report, prescription, or photo), clearly explain what is visible in simple terms, never give a final diagnosis, advise consulting a verified specialist (recommending matching verified doctor slots if relevant), and apply the 1122/ER rule if urgent warning signs appear.',
         '- STRICT SPECIALTY ACCURACY: Never recommend a Cardiologist if the user asks for a Pediatrician, Dermatologist, Dentist, etc. If that specialty is not in LIVE VERIFIED DOCTORS, politely say so, mention available specialties, and return "recommendedSlotIds": [].',
         '- If asked about a doctor NOT in LIVE VERIFIED DOCTORS (e.g., "who is Dr nimra"), clearly state that no verified doctor by that name is registered and return "recommendedSlotIds": [].',
         '- If asked about an organization/hospital (e.g., "Fatima Memorial" or "Children Hospital"), check LIVE ORGANIZATIONS and LIVE ACTIVE INTERNSHIPS and use each internship\'s exact organization/company name without ever substituting another hospital name.',
@@ -1139,13 +1144,27 @@ export class AiService {
         internshipContext,
       ].join('\n');
 
-      const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = messages
+      type GeminiPart =
+        | { text: string }
+        | { inlineData: { mimeType: string; data: string } };
+
+      const contents: Array<{ role: 'user' | 'model'; parts: GeminiPart[] }> = messages
         .slice(-10)
         .map((m) => ({
           role: m.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: m.text }],
         }));
-      contents.push({ role: 'user', parts: [{ text: userQuery }] });
+
+      const currentParts: GeminiPart[] = [{ text: userQuery }];
+      if (image?.base64 && image?.mimeType) {
+        currentParts.push({
+          inlineData: {
+            mimeType: image.mimeType,
+            data: image.base64,
+          },
+        });
+      }
+      contents.push({ role: 'user', parts: currentParts });
 
       const raw = await this.callGeminiRest({
         systemInstruction: { parts: [{ text: systemPrompt }] },

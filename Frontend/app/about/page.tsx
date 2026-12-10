@@ -89,7 +89,7 @@ export default function AboutPage() {
               Built in Lahore for Pakistan&apos;s healthcare ecosystem, MedBridge AI connects patients with PMDC-verified specialists, empowers hospitals with digital consultation &amp; internship workflows, and guides medical students with bilingual AI career tools.
             </Typography>
             <Stack direction="row" spacing={1.5} sx={{ mt: 3.5, flexWrap: "wrap", gap: 1.5 }}>
-              <Button component={Link} href="/finddoctor" variant="contained" sx={{ bgcolor: "#F0FDFA", color: "#0F2F40", fontWeight: 800, textTransform: "none", borderRadius: 2.5, px: 3, py: 1.2 }}>
+              <Button component={Link} href="/finddoctor" variant="contained" sx={{ bgcolor: "#0F2F40", color: "#F0FDFA", fontWeight: 800, textTransform: "none", borderRadius: 2.5, px: 3, py: 1.2 }}>
                 Find a Verified Doctor
               </Button>
               <Button component={Link} href="/how-it-works" variant="outlined" sx={{ borderColor: "rgba(255,255,255,0.45)", color: "#FFFFFF", fontWeight: 700, textTransform: "none", borderRadius: 2.5, px: 3, py: 1.2 }}>

@@ -8,6 +8,9 @@ import { UserRole } from '../users/user.entity.js';
 import { requestObject, uuid } from '../security/validation.js';
 import { AiService } from './ai.service.js';
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_IMAGE_BASE64_LENGTH = 5_500_000; // ~4 MB decoded image safety cap for 512 MB RAM instances
+
 @Controller('ai')
 export class AiController {
   constructor(private readonly aiService: AiService) {}
@@ -54,9 +57,35 @@ export class AiController {
 
   private async handleAssistantChatInternal(body: unknown) {
     const data = requestObject(body);
-    if (typeof data.userQuery !== 'string' || !data.userQuery.trim() || data.userQuery.trim().length > 1000) {
+
+    let image: { base64: string; mimeType: string } | undefined;
+    if (data.imageBase64 !== undefined || data.imageMimeType !== undefined) {
+      if (typeof data.imageBase64 !== 'string' || !data.imageBase64.trim()) {
+        throw new BadRequestException('imageBase64 must be a non-empty base64 string.');
+      }
+      if (typeof data.imageMimeType !== 'string' || !ALLOWED_IMAGE_MIME_TYPES.has(data.imageMimeType.trim())) {
+        throw new BadRequestException('imageMimeType must be one of: image/jpeg, image/png, image/webp.');
+      }
+      const cleanedBase64 = data.imageBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '').trim();
+      if (!cleanedBase64 || cleanedBase64.length > MAX_IMAGE_BASE64_LENGTH) {
+        throw new BadRequestException('Uploaded image is too large or invalid.');
+      }
+      image = {
+        base64: cleanedBase64,
+        mimeType: data.imageMimeType.trim(),
+      };
+    }
+
+    const rawQuery = typeof data.userQuery === 'string' ? data.userQuery.trim() : '';
+    if (!rawQuery && !image) {
+      throw new BadRequestException('Provide userQuery (max 1000 characters) or upload an image.');
+    }
+    if (rawQuery.length > 1000) {
       throw new BadRequestException('userQuery must be a non-empty string (max 1000 characters).');
     }
+
+    const effectiveQuery = rawQuery || 'Please read and explain this uploaded image clearly and safely.';
+
     const messages = Array.isArray(data.messages)
       ? data.messages
           .filter(
@@ -70,7 +99,8 @@ export class AiController {
           .slice(-20)
           .map((m) => ({ role: m.role, text: m.text.trim().slice(0, 1000) }))
       : [];
-    return this.aiService.getAppointmentResponse(data.userQuery.trim(), messages);
+
+    return this.aiService.getAppointmentResponse(effectiveQuery, messages, image);
   }
 
   // Student CV Matcher: compares CV text (or saved private PDF CV) against a real internship.

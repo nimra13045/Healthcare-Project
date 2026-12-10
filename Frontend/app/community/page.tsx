@@ -639,9 +639,9 @@ export default function CommunityPage() {
                     startIcon={<AddCircleOutlineRoundedIcon />}
                     onClick={() => setStoryDialogOpen(true)}
                     sx={{
-                      bgcolor: "#F0FDFA",
-                      color: "#0F2F40",
-                      "&:hover": { bgcolor: "#CCFBF1" },
+                    bgcolor: "#0F2F40",
+                      color: "#CCFBF1",
+                      "&:hover": { bgcolor: "#25947c" },
                       textTransform: "none",
                       fontWeight: 800,
                       borderRadius: 3,
@@ -659,10 +659,10 @@ export default function CommunityPage() {
                     onClick={() =>
                       document.getElementById("stories-bar")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" })
                     }
-                    sx={{
-                      bgcolor: "#F0FDFA",
-                      color: "#0F2F40",
-                      "&:hover": { bgcolor: "#CCFBF1" },
+                    sx={{ 
+                      bgcolor: "#0F2F40",
+                      color: "#CCFBF1",
+                      "&:hover": { bgcolor: "#25947c" },
                       textTransform: "none",
                       fontWeight: 800,
                       borderRadius: 3,

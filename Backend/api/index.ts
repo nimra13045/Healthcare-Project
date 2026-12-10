@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { createRequire } from 'node:module';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -69,6 +69,23 @@ function installPolyfills() {
   }
 }
 
+function resolveLoaderUrl(): string {
+  const candidates = [
+    path.join(process.cwd(), 'api', 'load-app.mjs'),
+    path.join(process.cwd(), 'Backend', 'api', 'load-app.mjs'),
+    path.resolve('api/load-app.mjs'),
+    path.resolve('Backend/api/load-app.mjs'),
+  ];
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return pathToFileURL(candidate).href;
+    }
+  }
+
+  return pathToFileURL(path.join(process.cwd(), 'api', 'load-app.mjs')).href;
+}
+
 installPolyfills();
 
 let cachedHandler: any;
@@ -77,7 +94,7 @@ async function getHandler() {
   if (!cachedHandler) {
     installPolyfills();
 
-    const loaderUrl = pathToFileURL(path.join(__dirname, 'load-app.mjs')).href;
+    const loaderUrl = resolveLoaderUrl();
     const loader = await import(loaderUrl);
     const { NestFactory } = await loader.loadNestCore();
     const { AppModule } = await loader.loadAppModule();

@@ -40,7 +40,7 @@ Healthcare access and early-career clinical training in Pakistan face fragmented
 | **Backend** | NestJS 12 (Node.js >= 22), TypeScript, TypeORM, Passport JWT, Multer |
 | **Database** | PostgreSQL (Supabase in production, isolated local PostgreSQL in development) |
 | **AI & Vision** | Google Gemini (`gemini-2.5-flash`) for health assistant, CV matching, and payment receipt verification |
-| **Deployment** | Frontend on **Vercel** · Backend on **Railway** |
+| **Deployment** | Frontend or Backend on **Vercel**  |
 
 ---
 
