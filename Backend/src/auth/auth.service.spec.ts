@@ -48,6 +48,12 @@ describe('password recovery', () => {
     expect(payload.exp - payload.iat).toBe(900);
     await expect(jwt.verifyAsync(token)).rejects.toThrow();
   });
+  it('repairs the known truncated local reset origin before sending mail', async () => {
+    vi.stubEnv('FRONTEND_URL', 'http://localhost:300');
+    await service.forgotPassword(user.email);
+    const link = sendMail.mock.calls[0][0].text.match(/http[^\s]+/)[0];
+    expect(new URL(link).origin).toBe('http://localhost:3000');
+  });
   it('updates the password, permits login, and rejects reuse', async () => {
     const token = await requestToken();
     await service.resetPassword(token, 'NewPassword123!');

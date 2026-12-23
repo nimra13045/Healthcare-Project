@@ -75,6 +75,13 @@ export default function LoginPage() {
   const [resetError, setResetError] = useState("");
   const [resetSent, setResetSent] = useState(false);
   const [demoResetUrl, setDemoResetUrl] = useState("");
+  const [resetCooldownSeconds, setResetCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!resetCooldownSeconds) return;
+    const timer = window.setTimeout(() => setResetCooldownSeconds((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resetCooldownSeconds]);
 
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -131,7 +138,7 @@ export default function LoginPage() {
 
   const handleReset = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (resetLoading) return;
+    if (resetLoading || resetCooldownSeconds) return;
     setResetError("");
     const normalizedEmail = resetEmail.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
@@ -147,10 +154,16 @@ export default function LoginPage() {
       });
       const data = await readPayload(response);
       if (!response.ok) {
-        setResetError(getMessage(data, "Password reset request failed. Please try again."));
+        if (response.status === 429) {
+          setResetCooldownSeconds(60);
+          setResetError("Too many reset requests. Please wait one minute before trying again.");
+        } else {
+          setResetError(getMessage(data, "Password reset request failed. Please try again."));
+        }
         return;
       }
       setResetSent(true);
+      setResetCooldownSeconds(60);
       if (data && typeof data === "object" && "demoResetUrl" in data && typeof data.demoResetUrl === "string") {
         setDemoResetUrl(data.demoResetUrl);
       } else {
@@ -364,6 +377,7 @@ export default function LoginPage() {
           {resetSent ? (
             <Alert severity="success" icon={<MarkEmailReadRoundedIcon />} sx={{ borderRadius: "12px" }}>
               If your account exists, please check your email for reset instructions.
+              {resetCooldownSeconds > 0 && <Box component="span" sx={{ display: "block", mt: 0.5 }}>For security, you can request another link in {resetCooldownSeconds}s.</Box>}
               {demoResetUrl && (
                 <Box sx={{ mt: 1 }}>
                   <Link href={demoResetUrl} style={{ color: "#07998F", fontWeight: 700, textDecoration: "underline" }}>
@@ -397,11 +411,11 @@ export default function LoginPage() {
               type="submit"
               form="reset-form"
               variant="contained"
-              disabled={resetLoading}
+              disabled={resetLoading || resetCooldownSeconds > 0}
               suppressHydrationWarning
               sx={{ bgcolor: "#07998F", borderRadius: "10px", textTransform: "none", "&:hover": { bgcolor: "#087D77" } }}
             >
-              {resetLoading ? "Sending..." : "Send reset link"}
+              {resetLoading ? "Sending..." : resetCooldownSeconds ? `Try again in ${resetCooldownSeconds}s` : "Send reset link"}
             </Button>
           )}
         </DialogActions>

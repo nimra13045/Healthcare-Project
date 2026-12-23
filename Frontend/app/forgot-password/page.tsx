@@ -2,7 +2,7 @@
 
 import { API_URL, authFetch } from "@/lib/auth-api";
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Alert, Box, Button, Container, Paper, Stack, TextField, Typography } from "@mui/material";
 import MarkEmailReadRoundedIcon from "@mui/icons-material/MarkEmailReadRounded";
 
@@ -12,6 +12,13 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const [demoResetUrl, setDemoResetUrl] = useState("");
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!cooldownSeconds) return;
+    const timer = window.setTimeout(() => setCooldownSeconds((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldownSeconds]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -20,6 +27,7 @@ export default function ForgotPasswordPage() {
       setError("Please enter a valid email address.");
       return;
     }
+    if (cooldownSeconds) return;
     setLoading(true);
     setError("");
     setDemoResetUrl("");
@@ -31,10 +39,16 @@ export default function ForgotPasswordPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.message || "Password reset request failed. Please try again.");
+        if (res.status === 429) {
+          setCooldownSeconds(60);
+          setError("Too many reset requests. Please wait one minute before trying again.");
+        } else {
+          setError(data?.message || "Password reset request failed. Please try again.");
+        }
         return;
       }
       setSent(true);
+      setCooldownSeconds(60);
       if (typeof data?.demoResetUrl === "string") {
         setDemoResetUrl(data.demoResetUrl);
       }
@@ -60,6 +74,7 @@ export default function ForgotPasswordPage() {
           {sent ? (
             <Alert severity="success" icon={<MarkEmailReadRoundedIcon />} sx={{ borderRadius: "12px", mb: 2 }}>
               If your account exists, reset instructions have been sent.
+              {cooldownSeconds > 0 && <Box component="span" sx={{ display: "block", mt: 0.5 }}>You can request another link in {cooldownSeconds}s.</Box>}
               {demoResetUrl && (
                 <Box sx={{ mt: 1 }}>
                   <Link href={demoResetUrl} style={{ color: "#07998F", fontWeight: 700, textDecoration: "underline" }}>
@@ -78,7 +93,7 @@ export default function ForgotPasswordPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  disabled={loading}
+                  disabled={loading || cooldownSeconds > 0}
                 />
                 <Button
                   type="submit"
@@ -87,7 +102,7 @@ export default function ForgotPasswordPage() {
                   disabled={loading}
                   sx={{ bgcolor: "#07998F", py: 1.4, borderRadius: "12px", fontWeight: 800, textTransform: "none" }}
                 >
-                  {loading ? "Sending..." : "Send Reset Link"}
+                  {loading ? "Sending..." : cooldownSeconds ? `Try again in ${cooldownSeconds}s` : "Send Reset Link"}
                 </Button>
               </Stack>
             </form>

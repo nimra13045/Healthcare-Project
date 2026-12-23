@@ -261,9 +261,13 @@ export class AppointmentService implements OnModuleInit {
         ...(cleanRef ? { paymentRef: cleanRef } : {}),
         ...(cleanMethod ? { paymentMethod: cleanMethod } : {}),
       };
-      const store = readMetaStore();
-      store[saved.id] = meta;
-      writeMetaStore(store);
+      try {
+        const store = readMetaStore();
+        store[saved.id] = meta;
+        writeMetaStore(store);
+      } catch {
+        // Non-fatal post-save metadata write failure; appointment is already persisted.
+      }
       return { ...appointmentResponse(saved), ...meta };
     });
   }

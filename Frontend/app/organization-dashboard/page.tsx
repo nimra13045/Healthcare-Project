@@ -2398,7 +2398,7 @@ function OrganizationDashboard() {
         >
           <Box
             onClick={(event) => event.stopPropagation()}
-            sx={{ width: 275, height: "100%", overflowY: "auto" }}
+            sx={{ width: 275, height: "100%", overflowY: "auto", bgcolor: "#FFFFFF", boxShadow: "0 18px 48px rgba(15, 23, 42, 0.22)" }}
           >
             {sidebar}
           </Box>

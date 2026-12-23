@@ -62,12 +62,20 @@ interface HealthVideo {
   doctorSpecialization?: string | null;
   attributionName: string;
   attributionRole: string;
+  authorRole?: string;
   specialtyTopic: string;
 }
 
 function formatConsultDoctorLabel(name: string): string {
   const clean = name.trim();
   return /^dr\.?\s/i.test(clean) ? `Consult ${clean}` : `Consult Dr. ${clean}`;
+}
+
+function consultationCta(video: HealthVideo): { href: string; label: string } {
+  const isExplicitDoctor = video.authorRole?.trim().toLowerCase() === "doctor" && Boolean(video.doctorId && video.doctorName);
+  return isExplicitDoctor
+    ? { href: `/doctors/${encodeURIComponent(video.doctorId!)}`, label: formatConsultDoctorLabel(video.doctorName!) }
+    : { href: "/finddoctor", label: "Consult with Specialist" };
 }
 
 export default function HealthEducationPage() {
@@ -406,13 +414,13 @@ export default function HealthEducationPage() {
                     </Button>
                     <Button
                       component={Link}
-                      href={v.doctorId ? `/doctors/${encodeURIComponent(v.doctorId)}` : "/finddoctor"}
+                      href={consultationCta(v).href}
                       variant="outlined"
                       size="small"
                       startIcon={<MedicalServicesOutlinedIcon />}
                       sx={{ borderColor: "#07998F", color: "#07998F", textTransform: "none", fontWeight: 700, borderRadius: 2 }}
                     >
-                      {v.doctorId && v.doctorName ? formatConsultDoctorLabel(v.doctorName) : "Consult a Specialist"}
+                      {consultationCta(v).label}
                     </Button>
                   </Stack>
                 </CardContent>
@@ -468,14 +476,12 @@ export default function HealthEducationPage() {
                   </Button>
                   <Button
                     component={Link}
-                    href={activeVideo.doctorId ? `/doctors/${encodeURIComponent(activeVideo.doctorId)}` : "/finddoctor"}
+                    href={consultationCta(activeVideo).href}
                     variant="contained"
                     startIcon={<MedicalServicesOutlinedIcon />}
                     sx={{ bgcolor: "#07998F", "&:hover": { bgcolor: "#067E76" }, textTransform: "none", fontWeight: 700 }}
                   >
-                    {activeVideo.doctorId && activeVideo.doctorName
-                      ? formatConsultDoctorLabel(activeVideo.doctorName)
-                      : "Consult a Specialist"}
+                    {consultationCta(activeVideo).label}
                   </Button>
                 </Stack>
               </Stack>

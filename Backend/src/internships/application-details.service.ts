@@ -11,15 +11,16 @@ export class ApplicationDetailsService {
   private readonly uploading = new Set<string>();
   constructor(private readonly db: DataSource, private readonly workflow: InternshipService, private readonly storage: PrivateCvStorage) {}
   async schemaReady() {
-    const [row] = await this.db.query(`SELECT EXISTS (SELECT 1 FROM public.migrations WHERE name='PrivateApplicationDetails1793664000000')
-      AND to_regclass('public.private_files') IS NOT NULL AND to_regclass('public.application_details') IS NOT NULL AS ready`);
-    return row?.ready === true;
+    try {
+      const [row] = await this.db.query(
+        `SELECT to_regclass('public.private_files') IS NOT NULL AND to_regclass('public.application_details') IS NOT NULL AS ready`,
+      );
+      return row?.ready === true;
+    } catch {
+      return false;
+    }
   }
-  private localTarget() {
-    const options = this.db.options as { host?: string; port?: number; database?: string; username?: string; schema?: string; url?: string };
-    return !options.url && options.host === '127.0.0.1' && options.port === 55433 && options.database === 'healthconnect_sprint4_rehearsal' && options.username === 'hc_sprint4_owner' && (!options.schema || options.schema === 'public');
-  }
-  async available() { return this.localTarget() && await this.schemaReady() && await this.storage.available(); }
+  async available() { return (await this.schemaReady()) && (await this.storage.available()); }
   async apply(student: string, internship: string, input: unknown, file?: CvUpload) {
     uuid(student); uuid(internship);
     // Exact legacy contract: bodyless or empty object request, without file.

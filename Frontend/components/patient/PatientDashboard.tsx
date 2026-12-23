@@ -415,6 +415,8 @@ export default function PatientDashboard() {
                 borderRadius: 3,
                 alignItems: "flex-start",
                 flexWrap: { xs: "wrap", sm: "nowrap" },
+                width: "100%",
+                overflowX: "hidden",
               }}
             >
               <Avatar
@@ -427,7 +429,7 @@ export default function PatientDashboard() {
               >
                 {(a.doctor?.name || "D").slice(0, 1)}
               </Avatar>
-              <Box sx={{ flex: 1, minWidth: 150 }}>
+              <Box sx={{ flex: 1, minWidth: { xs: 0, sm: 150 }, width: { xs: "100%", sm: "auto" } }}>
                 <Typography sx={{ fontWeight: 750 }}>
                   {a.doctor?.name || "Doctor"}
                 </Typography>
@@ -452,7 +454,7 @@ export default function PatientDashboard() {
               </Box>
               <Stack
                 spacing={1}
-                sx={{ alignItems: { xs: "flex-start", sm: "flex-end" } }}
+                sx={{ alignItems: { xs: "flex-start", sm: "flex-end" }, width: { xs: "100%", sm: "auto" }, flexWrap: "wrap" }}
               >
                 <Chip
                   label={a.status}
@@ -595,26 +597,27 @@ export default function PatientDashboard() {
         <Box
           component="header"
           sx={{
-            px: { xs: 2, md: 4 },
-            py: 2,
+            px: { xs: 1.5, sm: 2, md: 4 },
+            py: { xs: 1.5, md: 2 },
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
             bgcolor: "white",
             borderBottom: "1px solid #E5EEF0",
-            gap: 2,
+            gap: { xs: 1, md: 2 },
+            flexWrap: "wrap",
           }}
         >
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center", minWidth: 0, flex: "1 1 auto" }}>
             <IconButton
               aria-label="Open navigation"
-              sx={{ display: { md: "none" } }}
+              sx={{ display: { md: "none" }, flexShrink: 0 }}
               onClick={() => setDrawer(true)}
             >
               <MenuIcon />
             </IconButton>
-            <Box>
-              <Typography variant="h6" sx={{ fontWeight: 800 }}>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="h6" noWrap sx={{ fontWeight: 800, fontSize: { xs: "1rem", sm: "1.25rem" } }}>
                 {panels.find((p) => p.id === section)?.label}
               </Typography>
               <Typography variant="caption" color="text.secondary">
@@ -622,7 +625,7 @@ export default function PatientDashboard() {
               </Typography>
             </Box>
           </Stack>
-          <Stack direction="row" spacing={1.2} sx={{ alignItems: "center" }}>
+          <Stack direction="row" spacing={1.2} sx={{ alignItems: "center", flexWrap: "wrap", minWidth: 0, maxWidth: "100%", justifyContent: "flex-end" }}>
             {searchOpen && (
               <TextField
                 size="small"
@@ -644,7 +647,7 @@ export default function PatientDashboard() {
                     ) : undefined,
                   },
                 }}
-                sx={{ width: { xs: 160, sm: 230 }, "& .MuiOutlinedInput-root": { borderRadius: 2.5, bgcolor: "#f8fafc" } }}
+                sx={{ width: { xs: "100%", sm: 230 }, minWidth: 0, flex: { xs: "1 1 100%", sm: "0 0 auto" }, order: { xs: 10, sm: 0 }, "& .MuiOutlinedInput-root": { borderRadius: 2.5, bgcolor: "#f8fafc" } }}
               />
             )}
             <IconButton

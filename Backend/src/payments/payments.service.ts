@@ -14,6 +14,14 @@ import { UserRole } from '../users/user.entity.js';
 const PAYOUT_METHODS = ['JazzCash', 'EasyPaisa', 'Bank IBAN'] as const;
 const PAYMENT_METHODS = ['JazzCash', 'EasyPaisa', 'Bank Transfer', 'Pay at Clinic'] as const;
 
+function normalizedPaymentAccount(value: string): string {
+  const compact = value.replace(/\s+/g, '').replace(/[^\dA-Za-z]/g, '').toUpperCase();
+  const digits = compact.replace(/\D/g, '');
+  // Compare Pakistani mobile formats consistently without losing IBAN characters.
+  if (/^92\d{10}$/.test(digits)) return `0${digits.slice(2)}`;
+  return compact;
+}
+
 @Injectable()
 export class PaymentsService {
   private tablesReady = false;
@@ -482,6 +490,15 @@ export class PaymentsService {
     } else {
       if (!senderAccount || senderAccount.length < 5) {
         throw new BadRequestException('Sender mobile/account number is required.');
+      }
+      const [payout] = await this.db.query(
+        `SELECT "accountNumber" FROM public.doctor_payout_accounts WHERE "doctorId" = $1 LIMIT 1`,
+        [doctorId],
+      );
+      const sender = normalizedPaymentAccount(senderAccount);
+      const receiver = normalizedPaymentAccount(String(payout?.accountNumber || ''));
+      if (sender && receiver && sender === receiver) {
+        throw new BadRequestException('The sender mobile/account cannot match the doctor receiving account. Use the account that made the transfer.');
       }
       if (!transactionId || transactionId.length < 4) {
         throw new BadRequestException('Transaction Reference ID (TID) must be at least 4 characters.');

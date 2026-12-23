@@ -1,12 +1,17 @@
 import { localBrowserMode } from './database/local-browser.js';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import express from 'express';
+import path from 'node:path';
 import { AppModule } from './app.module.js';
 
 let cachedServer: any;
 
 async function createNestServer() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.use(express.json({ limit: '10mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  app.useStaticAssets(path.join(process.cwd(), 'uploads'), { prefix: '/uploads/' });
 
   const allowedOrigins = [
     'http://localhost:3000',
@@ -48,6 +53,9 @@ async function bootstrapLocal() {
   if (process.env.VERCEL) return;
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.use(express.json({ limit: '10mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  app.useStaticAssets(path.join(process.cwd(), 'uploads'), { prefix: '/uploads/' });
 
   app.enableCors({
     origin: [

@@ -8,7 +8,12 @@ import { UserRole } from '../users/user.entity.js';
 import { requestObject, uuid } from '../security/validation.js';
 import { AiService } from './ai.service.js';
 
-const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/jfif', 'image/pjpeg']);
+function normalizeImageMimeType(raw: string): string {
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'image/jfif' || lower === 'image/pjpeg' || lower === 'image/jpg') return 'image/jpeg';
+  return lower;
+}
 const MAX_IMAGE_BASE64_LENGTH = 5_500_000; // ~4 MB decoded image safety cap for 512 MB RAM instances
 
 @Controller('ai')
@@ -63,8 +68,9 @@ export class AiController {
       if (typeof data.imageBase64 !== 'string' || !data.imageBase64.trim()) {
         throw new BadRequestException('imageBase64 must be a non-empty base64 string.');
       }
-      if (typeof data.imageMimeType !== 'string' || !ALLOWED_IMAGE_MIME_TYPES.has(data.imageMimeType.trim())) {
-        throw new BadRequestException('imageMimeType must be one of: image/jpeg, image/png, image/webp.');
+      const rawMime = typeof data.imageMimeType === 'string' ? data.imageMimeType.trim().toLowerCase() : '';
+      if (!ALLOWED_IMAGE_MIME_TYPES.has(rawMime)) {
+        throw new BadRequestException('imageMimeType must be one of: image/jpeg, image/png, image/webp, image/jfif.');
       }
       const cleanedBase64 = data.imageBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '').trim();
       if (!cleanedBase64 || cleanedBase64.length > MAX_IMAGE_BASE64_LENGTH) {
@@ -72,7 +78,7 @@ export class AiController {
       }
       image = {
         base64: cleanedBase64,
-        mimeType: data.imageMimeType.trim(),
+        mimeType: normalizeImageMimeType(rawMime),
       };
     }
 

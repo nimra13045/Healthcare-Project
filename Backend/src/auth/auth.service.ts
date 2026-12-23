@@ -102,6 +102,29 @@ export class AuthService {
     return createHmac('sha256', secret).update('password-reset:').update(passwordHash).digest('hex');
   }
 
+  private passwordResetFrontendUrl(): URL {
+    const configured = process.env.FRONTEND_URL?.trim()
+      || process.env.APP_URL?.trim()
+      || (process.env.VERCEL_URL?.trim()
+        ? `https://${process.env.VERCEL_URL.trim().replace(/^https?:\/\//i, '')}`
+        : '');
+    const fallback = process.env.VERCEL ? 'https://healthcare-project-omega.vercel.app' : 'http://localhost:3000';
+    let base: URL;
+    try {
+      base = new URL(configured || fallback);
+    } catch {
+      throw new ServiceUnavailableException('Password recovery is temporarily unavailable. Please contact support.');
+    }
+    if (base.protocol !== 'http:' && base.protocol !== 'https:') {
+      throw new ServiceUnavailableException('Password recovery is temporarily unavailable. Please contact support.');
+    }
+    // A missing zero in a local URL must never produce unusable reset links.
+    if ((base.hostname === 'localhost' || base.hostname === '127.0.0.1') && base.port === '300') {
+      base.port = '3000';
+    }
+    return base;
+  }
+
   async updateOwnProfile(userId: string, role: UserRole, input: unknown) {
     const body = requestObject(input);
     if (role === UserRole.DOCTOR) throw new BadRequestException('Use the doctor profile editor for credential review safeguards.');
@@ -145,7 +168,7 @@ export class AuthService {
       throw new ServiceUnavailableException('Email delivery is unavailable. Please contact support.');
     }
 
-    const resetLink = new URL('/reset-password', process.env.FRONTEND_URL || 'http://localhost:3000');
+    const resetLink = new URL('/reset-password', this.passwordResetFrontendUrl());
     resetLink.searchParams.set('token', resetToken);
     try {
      await this.transporter.sendMail({

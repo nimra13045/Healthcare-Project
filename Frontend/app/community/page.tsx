@@ -143,6 +143,17 @@ function formatRelative(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
+function consultationCta(story: Story): { href: string; label: string } | null {
+  // Video consultation CTAs are derived from the server-provided role only.
+  // Names and verified badges are presentation data and must never confer doctor attribution.
+  if (story.storyType !== "video" && story.ctaRoute !== "/finddoctor") return null;
+  const role = story.authorRole?.trim().toLowerCase();
+  const name = story.authorName?.trim();
+  return role === "doctor" && name
+    ? { href: "/finddoctor", label: `Consult Dr. ${name.replace(/^dr\.\s*/i, "")}` }
+    : { href: "/finddoctor", label: "Consult with Specialist" };
+}
+
 export default function CommunityPage() {
   const { session } = useAuth();
   const reducedMotion = useReducedMotion();
@@ -349,6 +360,7 @@ export default function CommunityPage() {
   }, [stories]);
 
   const activeStory = viewerGroup?.stories[viewerIdx] || null;
+  const activeConsultationCta = activeStory ? consultationCta(activeStory) : null;
 
   // Auto-advance text stories every 8 seconds in the Story Viewer
   useEffect(() => {
@@ -1273,10 +1285,10 @@ export default function CommunityPage() {
               )}
 
               {/* Smart Action CTA Button */}
-              {activeStory.ctaRoute && (
+              {(activeStory.ctaRoute || activeConsultationCta) && (
                 <Button
                   component={Link}
-                  href={activeStory.ctaRoute}
+                  href={activeConsultationCta?.href || activeStory.ctaRoute}
                   fullWidth
                   variant="contained"
                   endIcon={<OpenInNewRoundedIcon />}
@@ -1291,7 +1303,7 @@ export default function CommunityPage() {
                     py: 1.1,
                   }}
                 >
-                  {activeStory.ctaLabel || "Open Action Link"}
+                  {activeConsultationCta?.label || activeStory.ctaLabel || "Open Action Link"}
                 </Button>
               )}
 

@@ -162,11 +162,11 @@ export class CommunityService {
         ? '.png'
         : mime === 'image/webp' || orig.endsWith('.webp')
           ? '.webp'
-          : mime === 'image/jpeg' || mime === 'image/jpg' || orig.endsWith('.jpg') || orig.endsWith('.jpeg')
+          : mime === 'image/jpeg' || mime === 'image/jpg' || mime === 'image/pjpeg' || mime === 'image/jfif' || orig.endsWith('.jpg') || orig.endsWith('.jpeg') || orig.endsWith('.jfif')
             ? '.jpg'
             : '';
     if (!ext) {
-      throw new BadRequestException('Only JPG, PNG, or WebP images are supported.');
+      throw new BadRequestException('Only JPG, PNG, WebP, or JFIF images are supported.');
     }
     const dir = path.join(process.cwd(), 'uploads', 'stories');
     fs.mkdirSync(dir, { recursive: true });

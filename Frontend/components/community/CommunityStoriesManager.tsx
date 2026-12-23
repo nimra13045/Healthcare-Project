@@ -405,12 +405,12 @@ export default function CommunityStoriesManager({
   };
 
   return (
-    <Stack spacing={3}>
-      <Paper elevation={0} sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: 3, border: "1px solid #E8EDF2" }}>
-        <Stack direction={{ xs: "column", sm: "row" }} sx={{ justifyContent: "space-between", alignItems: { sm: "center" }, gap: 1.5 }}>
-          <Stack direction="row" spacing={1.2} sx={{ alignItems: "center" }}>
-            <ForumRoundedIcon sx={{ color: "#079B91" }} />
-            <Typography sx={{ fontWeight: 800, fontSize: 18, color: "#1A2B3C" }}>
+    <Stack spacing={3} sx={{ width: "100%", minWidth: 0, overflowX: "hidden" }}>
+      <Paper elevation={0} sx={{ p: { xs: 2, sm: 3.5 }, borderRadius: 3, border: "1px solid #E8EDF2", width: "100%", minWidth: 0, overflow: "hidden" }}>
+        <Stack direction={{ xs: "column", sm: "row" }} sx={{ justifyContent: "space-between", alignItems: { xs: "flex-start", sm: "center" }, gap: 1.5, flexWrap: "wrap", minWidth: 0 }}>
+          <Stack direction="row" spacing={1.2} sx={{ alignItems: "center", minWidth: 0 }}>
+            <ForumRoundedIcon sx={{ color: "#079B91", flexShrink: 0 }} />
+            <Typography sx={{ fontWeight: 800, fontSize: { xs: 16, sm: 18 }, color: "#1A2B3C", wordBreak: "break-word" }}>
               Community &amp; 24-Hour Verified Stories
             </Typography>
           </Stack>
@@ -420,7 +420,7 @@ export default function CommunityStoriesManager({
             size="small"
             variant="outlined"
             endIcon={<OpenInNewRoundedIcon />}
-            sx={{ textTransform: "none", borderColor: "#079B91", color: "#079B91", fontWeight: 700 }}
+            sx={{ textTransform: "none", borderColor: "#079B91", color: "#079B91", fontWeight: 700, alignSelf: { xs: "flex-start", sm: "auto" }, whiteSpace: "nowrap" }}
           >
             View Public /community
           </Button>
@@ -430,10 +430,10 @@ export default function CommunityStoriesManager({
       {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
       {notice && <Alert severity="success" onClose={() => setNotice("")}>{notice}</Alert>}
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "repeat(2, minmax(0, 1fr))" }, gap: 3 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "repeat(2, minmax(0, 1fr))" }, gap: 3, width: "100%", minWidth: 0 }}>
         {/* 1. Post a 24-Hour Verified Health Story (Text, Audio, or Video) */}
-        <Paper elevation={0} sx={{ p: 3, borderRadius: 3, border: "1px solid #E8EDF2" }}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", mb: 1.5 }}>
+        <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3, border: "1px solid #E8EDF2", minWidth: 0, overflow: "hidden" }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1, mb: 1.5, minWidth: 0 }}>
             <Typography sx={{ fontWeight: 800, fontSize: 16, color: "#1A2B3C" }}>
               1. Post a 24-Hour Verified Health Story
             </Typography>

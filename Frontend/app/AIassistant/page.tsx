@@ -81,12 +81,15 @@ interface SpeechRecognitionAlternativeLike {
 }
 
 interface SpeechRecognitionResultLike {
+  isFinal?: boolean;
   0: SpeechRecognitionAlternativeLike;
 }
 
 interface SpeechRecognitionEventLike {
+  resultIndex?: number;
   results: {
-    0: SpeechRecognitionResultLike;
+    length: number;
+    [index: number]: SpeechRecognitionResultLike;
   };
 }
 
@@ -106,7 +109,25 @@ type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
 
 const LOCAL_SESSIONS_KEY = "hc_ai_guest_sessions";
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/pjpeg", "image/png", "image/webp", "image/jfif"]);
+function normalizeImageMime(file: File): string | null {
+  const mime = (file.type || "").toLowerCase();
+  const name = (file.name || "").toLowerCase();
+  if (mime === "image/png" || (!mime && name.endsWith(".png"))) return "image/png";
+  if (mime === "image/webp" || (!mime && name.endsWith(".webp"))) return "image/webp";
+  if (
+    mime === "image/jpeg" ||
+    mime === "image/jpg" ||
+    mime === "image/pjpeg" ||
+    mime === "image/jfif" ||
+    name.endsWith(".jfif") ||
+    name.endsWith(".jpg") ||
+    name.endsWith(".jpeg")
+  ) {
+    return "image/jpeg";
+  }
+  return null;
+}
 
 function createSessionId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -209,6 +230,9 @@ function AIAssistantContent() {
   const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const isListeningRef = useRef(false);
+  const processedIndexRef = useRef(0);
+  const lastVoiceChunkRef = useRef("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const stopSpeech = () => {
@@ -248,40 +272,73 @@ function AIAssistantContent() {
       return;
     }
 
-    if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
+    if (isListeningRef.current && recognitionRef.current) {
+      isListeningRef.current = false;
       setIsListening(false);
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
       return;
     }
 
     stopSpeech();
-  const recognition = new SpeechRecognitionCtor();
+    const recognition = new SpeechRecognitionCtor();
     recognition.lang = voiceLang;
-    recognition.continuous = false;
+    recognition.continuous = true;
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
 
-
+    processedIndexRef.current = 0;
+    lastVoiceChunkRef.current = "";
     recognition.onresult = (event: SpeechRecognitionEventLike) => {
-      const transcript = event?.results?.[0]?.[0]?.transcript;
-      if (typeof transcript === "string" && transcript.trim()) {
-        setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript.trim()}` : transcript.trim()));
+      const results = event?.results;
+      if (!results || typeof results.length !== "number") return;
+      const startIdx = Math.max(processedIndexRef.current, typeof event.resultIndex === "number" ? event.resultIndex : 0);
+      const chunks: string[] = [];
+      for (let i = startIdx; i < results.length; i++) {
+        const res = results[i];
+        if (!res || res.isFinal !== true) continue;
+        const t = res[0]?.transcript?.trim();
+        if (t && t !== lastVoiceChunkRef.current) {
+          chunks.push(t);
+          lastVoiceChunkRef.current = t;
+        }
+        processedIndexRef.current = i + 1;
+      }
+      if (chunks.length) {
+        const appended = chunks.join(" ");
+        setInput((prev) => (prev.trim() ? `${prev.trim()} ${appended}` : appended));
       }
     };
 
     recognition.onerror = () => {
+      isListeningRef.current = false;
       setIsListening(false);
     };
 
     recognition.onend = () => {
+      if (isListeningRef.current) {
+        processedIndexRef.current = 0;
+        try {
+          recognition.start();
+          return;
+        } catch {
+          // fall through to stop state if browser rejects restart
+        }
+      }
+      isListeningRef.current = false;
       setIsListening(false);
     };
 
     recognitionRef.current = recognition;
+    isListeningRef.current = true;
     setIsListening(true);
     try {
       recognition.start();
     } catch {
+      isListeningRef.current = false;
       setIsListening(false);
     }
   };
@@ -291,12 +348,15 @@ function AIAssistantContent() {
     e.target.value = "";
     if (!file) return;
 
-    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-      setBookingError("Please select a valid image (JPEG, PNG, or WEBP).");
+    const normalizedMime = ALLOWED_IMAGE_TYPES.has((file.type || "").toLowerCase()) || /\.(jpe?g|png|webp|jfif)$/i.test(file.name)
+      ? normalizeImageMime(file)
+      : null;
+    if (!normalizedMime) {
+      setBookingError("Please select a valid image (JPEG, PNG, WebP, or JFIF).");
       return;
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setBookingError("Image size must be 4 MB or smaller.");
+    if (file.size === 0 || file.size > MAX_IMAGE_BYTES) {
+      setBookingError("Image size must be between 1 byte and 4 MB.");
       return;
     }
 
@@ -311,7 +371,7 @@ function AIAssistantContent() {
       setBookingError(null);
       setPendingImage({
         base64,
-        mimeType: file.type,
+        mimeType: normalizedMime,
         previewUrl: result,
         name: file.name,
       });
@@ -321,6 +381,7 @@ function AIAssistantContent() {
 
   useEffect(() => {
     return () => {
+      isListeningRef.current = false;
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -720,12 +781,12 @@ function AIAssistantContent() {
                     <Avatar sx={{ bgcolor: "#CCFBF1", color: "#0D9488", width: 46, height: 46 }}><AutoAwesomeRoundedIcon /></Avatar>
                     <Box sx={{ position: "absolute", width: 11, height: 11, borderRadius: "50%", bgcolor: "#22C55E", border: "2px solid white", right: 0, bottom: 0 }} />
                   </Box>
-                  <Box>
-                    <Typography sx={{ fontWeight: 850, color: "#102A43" }}>MedBridge Assistant</Typography>
-                    <Typography sx={{ fontSize: ".78rem", color: "#0D9488" }}>Live Gemini AI · Doctors, Schedules &amp; Internships</Typography>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography noWrap sx={{ fontWeight: 850, color: "#102A43" }}>MedBridge Assistant</Typography>
+                    <Typography noWrap sx={{ fontSize: ".78rem", color: "#0D9488" }}>Live Gemini AI · Doctors, Schedules &amp; Internships</Typography>
                   </Box>
                 </Stack>
-                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", flexWrap: "wrap" }}>
                   <Select
                     size="small"
                     value={voiceLang}
@@ -901,62 +962,144 @@ function AIAssistantContent() {
                     </IconButton>
                   </Box>
                 )}
-                <input
+
+<input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,image/jfif"
+                  accept="image/jpeg,image/pjpeg,image/png,image/webp,image/jfif,.jfif"
                   onChange={handleImageSelect}
                   style={{ display: "none" }}
                 />
-                <Box component="form" onSubmit={(event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); sendMessage(input); }} sx={{ display: "flex", gap: 1.2, alignItems: "flex-end" }}>
+                <Box
+                  component="form"
+                  onSubmit={(event: React.FormEvent<HTMLFormElement>) => {
+                    event.preventDefault();
+                    sendMessage(input);
+                  }}
+                  sx={{
+                    display: "flex",
+                    gap: { xs: 0.75, sm: 1.2 },
+                    alignItems: "center",
+                    width: "100%",
+                  }}
+                >
                   <IconButton
                     type="button"
                     aria-label="Upload image"
                     disabled={isThinking}
                     onClick={() => fileInputRef.current?.click()}
-                    sx={{ width: 52, height: 52, flexShrink: 0, borderRadius: "15px", border: "1px solid #E2E8F0", bgcolor: "#F8FAFC", color: "#102A43", "&:hover": { borderColor: "#0D9488", bgcolor: "#F0FDFA" } }}
+                    sx={{
+                      width: { xs: 44, sm: 52 },
+                      height: { xs: 44, sm: 52 },
+                      flexShrink: 0,
+                      borderRadius: "15px",
+                      border: "1px solid #E2E8F0",
+                      bgcolor: "#F8FAFC",
+                      color: "#102A43",
+                      "&:hover": { borderColor: "#0D9488", bgcolor: "#F0FDFA" },
+                    }}
                   >
                     <ImageRoundedIcon />
                   </IconButton>
+
                   <IconButton
                     type="button"
                     aria-label={isListening ? "Stop voice input" : "Start voice input"}
                     disabled={isThinking}
                     onClick={toggleVoiceInput}
                     sx={{
-                      width: 52,
-                      height: 52,
+                      width: { xs: 44, sm: 52 },
+                      height: { xs: 44, sm: 52 },
                       flexShrink: 0,
                       borderRadius: "15px",
                       border: "1px solid",
                       borderColor: isListening ? "#DC2626" : "#E2E8F0",
                       bgcolor: isListening ? "#FEF2F2" : "#F8FAFC",
                       color: isListening ? "#DC2626" : "#102A43",
-                      "&:hover": { borderColor: isListening ? "#DC2626" : "#0D9488", bgcolor: isListening ? "#FEE2E2" : "#F0FDFA" },
+                      "&:hover": {
+                        borderColor: isListening ? "#DC2626" : "#0D9488",
+                        bgcolor: isListening ? "#FEE2E2" : "#F0FDFA",
+                      },
                     }}
                   >
                     {isListening ? <MicOffRoundedIcon /> : <MicRoundedIcon />}
                   </IconButton>
-                  <TextField
-                    fullWidth
-                    multiline
-                    maxRows={4}
-                    value={input}
-                    onChange={(event) => setInput(event.target.value)}
-                    placeholder="Ask about doctors, timings, internships, or describe symptoms..."
-                    slotProps={{ htmlInput: { "aria-label": "Write your message" } }}
+    <TextField
+  fullWidth={false}
+  multiline
+  minRows={1}
+  maxRows={4}
+  value={input}
+  onChange={(event) => setInput(event.target.value)}
+  onKeyDown={(event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      if (input.trim() || pendingImage) {
+        sendMessage(input);
+      }
+    }
+  }}
+  placeholder="Ask about doctors, timings, or symptoms..."
+  slotProps={{
+    htmlInput: {
+      "aria-label": "Write your message",
+      dir: "auto",
+    },
+  }}
+  sx={{
+    flex: "1 1 auto",
+    minWidth: 0,
+    "& .MuiOutlinedInput-root": {
+      borderRadius: "22px",
+      bgcolor: "#F8FAFC",
+      fontSize: { xs: ".88rem", sm: ".95rem" },
+      minHeight: { xs: 44, sm: 52 },
+      px: { xs: 1.75, sm: 2.25 },
+      py: { xs: 0.75, sm: 1 },
+      alignItems: "center",
+      "& fieldset": { borderColor: "#E2E8F0" },
+      "&:hover fieldset": { borderColor: "#99F6E4" },
+      "&.Mui-focused fieldset": { borderColor: "#0D9488" },
+    },
+    "& .MuiInputBase-inputMultiline": {
+      p: 0,
+      pr: 0.75,
+      lineHeight: 1.45,
+      overflowY: input.includes("\n") || input.length > 140 ? "auto" : "hidden",
+      scrollbarWidth: "thin",
+      scrollbarColor: "rgba(13, 148, 136, 0.35) transparent",
+      "&::-webkit-scrollbar": {
+        width: "3px",
+      },
+      "&::-webkit-scrollbar-track": {
+        background: "transparent",
+      },
+      "&::-webkit-scrollbar-thumb": {
+        backgroundColor: "rgba(13, 148, 136, 0.35)",
+        borderRadius: "999px",
+      },
+    },
+  }}
+/>
+
+                  <IconButton
+                    type="submit"
+                    aria-label="Send message"
+                    disabled={(!input.trim() && !pendingImage) || isThinking}
                     sx={{
-                      "& .MuiOutlinedInput-root": {
-                        borderRadius: "16px",
-                        bgcolor: "#F8FAFC",
-                        fontSize: ".93rem",
-                        "& fieldset": { borderColor: "#E2E8F0" },
-                        "&:hover fieldset": { borderColor: "#99F6E4" },
-                        "&.Mui-focused fieldset": { borderColor: "#0D9488" },
-                      },
+                      width: { xs: 44, sm: 52 },
+                      height: { xs: 44, sm: 52 },
+                      flexShrink: 0,
+                      borderRadius: "15px",
+                      bgcolor: "#0D9488",
+                      color: "white",
+                      "&:hover": { bgcolor: "#0F766E", transform: "translateY(-2px)" },
+                      "&.Mui-disabled": { bgcolor: "#CBD5E1", color: "white" },
+                      transition: "all .2s",
                     }}
-                  />
-                  <IconButton type="submit" aria-label="Send message" disabled={(!input.trim() && !pendingImage) || isThinking} sx={{ width: 52, height: 52, flexShrink: 0, borderRadius: "15px", bgcolor: "#0D9488", color: "white", "&:hover": { bgcolor: "#0F766E", transform: "translateY(-2px)" }, "&.Mui-disabled": { bgcolor: "#CBD5E1", color: "white" }, transition: "all .2s" }}><SendRoundedIcon /></IconButton>
+                  >
+                    <SendRoundedIcon />
+                  </IconButton>
                 </Box>
                 <Typography sx={{ color: "#94A3B8", fontSize: ".72rem", mt: 1.3, textAlign: "center" }}>Clicking Confirm &amp; Book takes you to Visit Mode &amp; Payment checkout before finalizing.</Typography>
               </Box>

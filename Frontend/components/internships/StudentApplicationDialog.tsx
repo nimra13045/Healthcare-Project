@@ -33,12 +33,16 @@ export default function StudentApplicationForm({ row, onClose, onSaved }: { row:
     Promise.all([
       internshipsRequest<{ name: string | null; email: string; role: string }>("/auth/me", { signal: abort.signal }),
       internshipsRequest<(Receipt & { internship: { id: string } | null })[]>("/internships/my-applications", { signal: abort.signal }),
-      internshipsRequest<{ detailedApplicationsReady?: boolean }>("/internships/capabilities", { public: true, signal: abort.signal }),
+      internshipsRequest<{ detailedApplicationsReady?: boolean }>("/internships/capabilities", { public: true, signal: abort.signal }).catch(() => null),
     ]).then(([account, applications, capabilities]) => {
       if (abort.signal.aborted) return;
       if (account.role !== "student") throw new Error("Only student accounts can apply.");
       setProfile(account);
-      setEnabled(capabilities.detailedApplicationsReady === true);
+      if (capabilities) {
+        setEnabled(capabilities.detailedApplicationsReady === true);
+      } else {
+        setError("Could not verify application capabilities right now. Please retry.");
+      }
       setExisting(applications.find(a => a.internship?.id === row.id) || null);
     }).catch(e => { if (!abort.signal.aborted) setError(e.message); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
@@ -110,7 +114,7 @@ export default function StudentApplicationForm({ row, onClose, onSaved }: { row:
       {!loading && profile && <>
         <TextField label="Student name" value={profile.name || ""} error={!!fieldErrors.name} helperText={fieldErrors.name || 'From your saved account profile'} slotProps={{ input: { readOnly: true } }} />
         <TextField label="Email" value={profile.email} slotProps={{ input: { readOnly: true } }} />
-        {!enabled && <Alert severity="info">Detailed applications and private CV uploads are not enabled yet. These fields are disabled. You may still submit a profile-only application using your saved name and email; no additional details or CV will be saved.</Alert>}
+        {!enabled && !error && <Alert severity="info">Detailed applications and private CV uploads are not enabled yet. These fields are disabled. You may still submit a profile-only application using your saved name and email; no additional details or CV will be saved.</Alert>}
         <Box component="fieldset" disabled={!enabled || busy || step === 1 || !!existing} sx={{ border: 0, p: 0, m: 0, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField fullWidth label="Phone" value={fields.phone} error={!!fieldErrors.phone} helperText={fieldErrors.phone} onChange={e => setFields({ ...fields, phone: e.target.value })} disabled={!enabled || busy || step === 1 || !!existing} slotProps={{ htmlInput: { maxLength: 32, type: 'tel' } }} />

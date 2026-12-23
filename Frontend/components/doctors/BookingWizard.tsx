@@ -20,6 +20,7 @@ import {
   Radio,
   RadioGroup,
   Skeleton,
+  Snackbar,
   Stack,
   Step,
   StepLabel,
@@ -71,6 +72,12 @@ const inputSx = {
 };
 
 const PHONE_REGEX = /^(?:\+?92[\s-]?\d{3}[\s-]?\d{7}|03\d{2}-?\d{7}|\+\d[\d\s-]{7,18})$/;
+
+function normalizedPaymentAccount(value: string): string {
+  const compact = value.replace(/\s+/g, "").replace(/[^\dA-Za-z]/g, "").toUpperCase();
+  const digits = compact.replace(/\D/g, "");
+  return /^92\d{10}$/.test(digits) ? `0${digits.slice(2)}` : compact;
+}
 
 type Availability = {
   date: string;
@@ -154,6 +161,7 @@ export default function BookingWizard({
   const submitting = useRef(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<Receipt>();
+  const [bookingNotice, setBookingNotice] = useState("");
 
   const canBook = !!session && ["patient", "student"].includes(session.role);
 
@@ -271,6 +279,11 @@ export default function BookingWizard({
     if (transactionId.trim().length < 4) {
       return "Enter the Transaction Reference ID (TID) from your transfer receipt (at least 4 characters).";
     }
+    const sender = normalizedPaymentAccount(senderAccount);
+    const receiver = normalizedPaymentAccount(payoutInfo?.accountNumber || "");
+    if (sender && receiver && sender === receiver) {
+      return "Your sender mobile/account cannot be the same as the doctor's receiving account.";
+    }
     return null;
   }
 
@@ -319,23 +332,6 @@ export default function BookingWizard({
     setBusy(true);
     try {
       const cleanTid = transactionId.trim();
-      const saved = await doctorMutation<Receipt>("/appointments", "POST", {
-        doctorId: id,
-        appointmentDate: date,
-        slotTime: time,
-        consultationType: visit,
-        patientPhone: patientPhone.trim(),
-        patientDob,
-        reason: reason.trim(),
-        paymentStatus: visit === "Physical" ? "Pay at Clinic" : "Pending Verification",
-        paymentRef: visit === "Online" ? cleanTid : undefined,
-        paymentMethod: visit === "Online" ? transferMethod : "Pay at Clinic",
-      });
-      if (!saved.id || !saved.status)
-        throw new Error(
-          "The server response was incomplete. Check My Appointments before trying again.",
-        );
-
       let uploadedReceiptUrl: string | undefined;
       if (visit === "Online" && receiptFile) {
         const fd = new FormData();
@@ -355,25 +351,55 @@ export default function BookingWizard({
         if (upData?.receiptUrl) uploadedReceiptUrl = upData.receiptUrl;
       }
 
-      const payRes = await apiFetch("/payments/record", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          doctorId: id,
-          appointmentId: saved.id,
-          method: visit === "Physical" ? "Pay at Clinic" : transferMethod,
-          senderAccount: visit === "Physical" ? patientPhone.trim() : senderAccount.trim(),
-          transactionId: visit === "Physical" ? "" : cleanTid,
-          ...(uploadedReceiptUrl ? { receiptUrl: uploadedReceiptUrl } : {}),
-        }),
+      const saved = await doctorMutation<Receipt>("/appointments", "POST", {
+        doctorId: id,
+        appointmentDate: date,
+        slotTime: time,
+        consultationType: visit,
+        patientPhone: patientPhone.trim(),
+        patientDob,
+        reason: reason.trim(),
+        paymentStatus: visit === "Physical" ? "Pay at Clinic" : "Pending Verification",
+        paymentRef: visit === "Online" ? cleanTid : undefined,
+        paymentMethod: visit === "Online" ? transferMethod : "Pay at Clinic",
       });
-      if (!payRes.ok) {
-        const payErr = await payRes.json().catch(() => null);
-        throw new Error(payErr?.message || "Appointment saved, but payment receipt could not be recorded.");
+      if (!saved.id || !saved.status)
+        throw new Error(
+          "The server response was incomplete. Check My Appointments before trying again.",
+        );
+
+      try {
+        const payRes = await apiFetch("/payments/record", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            doctorId: id,
+            appointmentId: saved.id,
+            method: visit === "Physical" ? "Pay at Clinic" : transferMethod,
+            senderAccount: visit === "Physical" ? patientPhone.trim() : senderAccount.trim(),
+            transactionId: visit === "Physical" ? "" : cleanTid,
+            ...(uploadedReceiptUrl ? { receiptUrl: uploadedReceiptUrl } : {}),
+          }),
+        });
+        if (!payRes.ok && payRes.status < 500) {
+          const payErr = await payRes.json().catch(() => null);
+          throw new Error(payErr?.message || "Appointment saved, but payment receipt could not be recorded.");
+        }
+      } catch (payError) {
+        if (payError instanceof Error && payError.message.includes("Transaction ID")) {
+          throw payError;
+        }
+        console.warn("Non-critical post-booking payment ledger sync issue:", payError);
       }
 
       setReceipt(saved);
       setStep(5);
+      setBookingNotice("Appointment request saved. You can track it in My Appointments.");
+      try {
+        window.dispatchEvent(new CustomEvent("medbridge:appointment-booked", { detail: { appointmentId: saved.id } }));
+      } catch {
+        // An optional in-browser notification must never affect a confirmed booking.
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save appointment.");
       if (e instanceof ApiError && e.status === 409) {
@@ -1460,6 +1486,17 @@ export default function BookingWizard({
           </>
         )}
       </Container>
+      <Snackbar
+        open={Boolean(bookingNotice)}
+        autoHideDuration={4200}
+        onClose={() => setBookingNotice("")}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: 12, sm: 24 }, left: { xs: 12, sm: "50%" }, right: { xs: 12, sm: "auto" }, maxWidth: { xs: "calc(100vw - 24px)", sm: 460 } }}
+      >
+        <Alert severity="success" variant="filled" onClose={() => setBookingNotice("")} sx={{ width: "100%", py: 0.5, borderRadius: 2, alignItems: "center", "& .MuiAlert-message": { minWidth: 0, fontSize: { xs: 13, sm: 14 }, lineHeight: 1.35 } }}>
+          {bookingNotice}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

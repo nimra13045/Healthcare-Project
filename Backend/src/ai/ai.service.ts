@@ -1129,6 +1129,7 @@ export class AiService {
         '- If asked about a doctor NOT in LIVE VERIFIED DOCTORS (e.g., "who is Dr nimra"), clearly state that no verified doctor by that name is registered and return "recommendedSlotIds": [].',
         '- If asked about an organization/hospital (e.g., "Fatima Memorial" or "Children Hospital"), check LIVE ORGANIZATIONS and LIVE ACTIVE INTERNSHIPS and use each internship\'s exact organization/company name without ever substituting another hospital name.',
         '- Return ONLY valid JSON: { "reply": string, "recommendedSlotIds": string[] }.',
+        '- Use a warm, friendly, professional MedBridge AI tone in clean plain text. Do NOT wrap doctor names, clinic names, or words in raw markdown asterisks (** or *).',
         '- Only include 1 to 3 exact slotId strings from Open Slots below in "recommendedSlotIds" when the user wants to book or see available slots for a matching verified doctor.',
         '',
         'LIVE VERIFIED DOCTORS:',
@@ -1188,10 +1189,13 @@ export class AiService {
         }
       }
 
-      return { reply: parsed.reply.trim(), suggestions, fallbackUsed: false };
+      const cleanReply = parsed.reply.trim().replace(/\*\*([^*]+)\*\*/g, '$1');
+      return { reply: cleanReply, suggestions, fallbackUsed: false };
     } catch {
+      const cleanFallback = this.buildSmartFallbackReply(userQuery, { ...ctx, messages }, fallbackSuggestions)
+        .replace(/\*\*([^*]+)\*\*/g, '$1');
       return {
-        reply: this.buildSmartFallbackReply(userQuery, { ...ctx, messages }, fallbackSuggestions),
+        reply: cleanFallback,
         suggestions: fallbackSuggestions,
         fallbackUsed: true,
       };

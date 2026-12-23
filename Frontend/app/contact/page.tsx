@@ -94,12 +94,12 @@ export default function ContactPage() {
                 {
                   icon: <LocationOnRoundedIcon sx={{ color: "#07998F" }} />,
                   title: "Lahore Support Office",
-                  body: "Gulberg III, Lahore, Punjab, Pakistan · Serving patients, doctors, and hospitals nationwide.",
+                  body: " Lahore, Punjab, Pakistan · Serving patients, doctors, and hospitals nationwide.",
                 },
                 {
                   icon: <EmailRoundedIcon sx={{ color: "#0284C7" }} />,
                   title: "Support Email",
-                  body: "support@medbridge.pk · Response within 24 business hours.",
+                  body: "healthcaresupport1122@gmail.com· Response within 24 business hours.",
                 },
                 {
                   icon: <SupportAgentRoundedIcon sx={{ color: "#0F766E" }} />,

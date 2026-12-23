@@ -206,7 +206,7 @@ export class HealthEducationService {
     const params: string[] = [];
     const where: string[] = [
       `v.status = 'APPROVED'`,
-      `(v."authorId" IS NULL OR (d.role = 'doctor' AND d."isVerified" = true))`,
+      `(v."authorId" IS NULL OR (d.role = 'doctor' AND d."isVerified" = true) OR d.role = 'admin')`,
     ];
     if (category && category !== 'All Categories') {
       params.push(category);
@@ -221,16 +221,16 @@ export class HealthEducationService {
     return this.db.query(
       `SELECT v.id, v.title, v.category, v."summaryEn", v."summaryUr", v."durationMinutes",
               v."youtubeVideoId", v."thumbnailUrl",
-              d.id AS "doctorId",
-              CASE WHEN d.id IS NOT NULL THEN COALESCE(NULLIF(BTRIM(d.name), ''), v."attributionName") ELSE NULL END AS "doctorName",
-              d.specialization AS "doctorSpecialization",
-              CASE WHEN d.id IS NOT NULL THEN COALESCE(NULLIF(BTRIM(d.name), ''), v."attributionName") ELSE 'MedBridge Verified Guide' END AS "attributionName",
-              v."attributionRole",
+              CASE WHEN d.role = 'doctor' AND d."isVerified" = true THEN d.id ELSE NULL END AS "doctorId",
+              CASE WHEN d.role = 'doctor' AND d."isVerified" = true THEN COALESCE(NULLIF(BTRIM(d.name), ''), v."attributionName") ELSE NULL END AS "doctorName",
+              CASE WHEN d.role = 'doctor' AND d."isVerified" = true THEN d.specialization ELSE NULL END AS "doctorSpecialization",
+              CASE WHEN d.role = 'doctor' AND d."isVerified" = true THEN COALESCE(NULLIF(BTRIM(d.name), ''), v."attributionName") ELSE COALESCE(NULLIF(BTRIM(v."attributionName"), ''), 'MedBridge Verified Guide') END AS "attributionName",
+              v."attributionRole", COALESCE(d.role::text, 'official') AS "authorRole",
               v."specialtyTopic", v.status, v."createdAt"
        FROM public.health_education_videos v
        LEFT JOIN public.users d ON d.id = v."authorId"
        WHERE ${where.join(' AND ')}
-       ORDER BY (CASE WHEN d.id IS NOT NULL THEN 0 ELSE 1 END), v."createdAt" DESC
+       ORDER BY (CASE WHEN d.role = 'doctor' AND d."isVerified" = true THEN 0 ELSE 1 END), v."createdAt" DESC
        LIMIT 100`,
       params,
     );
@@ -474,21 +474,15 @@ export class HealthEducationService {
   async publishByAdmin(adminId: string, body: Record<string, unknown>) {
     await this.ensureTableAndSeed();
     const v = this.validatePayload(body, true);
-    const [firstDoc] = await this.db.query(
-      `SELECT id, name, specialization FROM public.users WHERE role = $1 AND "isVerified" = true ORDER BY "createdAt" ASC LIMIT 1`,
-      [UserRole.DOCTOR],
-    );
-    const authorId = firstDoc?.id || adminId;
+    const authorId = adminId;
     const attributionName =
       typeof body.attributionName === 'string' && body.attributionName.trim()
         ? body.attributionName.trim().slice(0, 200)
-        : firstDoc?.name
-          ? `${firstDoc.name}${firstDoc.specialization ? ` (${firstDoc.specialization})` : ''}`
-          : 'Verified MedBridge Physician';
+        : 'MedBridge Official Health Education';
     const [saved] = await this.db.query(
       `INSERT INTO public.health_education_videos
        (title, category, "summaryEn", "summaryUr", "durationMinutes", "youtubeVideoId", "thumbnailUrl", "authorId", "attributionName", "attributionRole", "specialtyTopic", status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Verified Physician', $10, 'APPROVED')
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Official MedBridge Guide', $10, 'APPROVED')
        RETURNING *`,
       [
         v.title,
