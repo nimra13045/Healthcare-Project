@@ -2,8 +2,9 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  NotFoundException,
+  NotFoundException, InternalServerErrorException
 } from '@nestjs/common';
+
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -149,7 +150,8 @@ export class CommunityService {
     return user;
   }
 
-  private saveUploadedImageFile(
+ private async saveUploadedImageFile(
+    folder: 'stories' | 'posts',
     file?: { originalname?: string; mimetype?: string; buffer?: Buffer },
   ) {
     if (!file?.buffer?.length) {
@@ -162,17 +164,57 @@ export class CommunityService {
         ? '.png'
         : mime === 'image/webp' || orig.endsWith('.webp')
           ? '.webp'
-          : mime === 'image/jpeg' || mime === 'image/jpg' || mime === 'image/pjpeg' || mime === 'image/jfif' || orig.endsWith('.jpg') || orig.endsWith('.jpeg') || orig.endsWith('.jfif')
+          : mime === 'image/jpeg' ||
+              mime === 'image/jpg' ||
+              mime === 'image/pjpeg' ||
+              mime === 'image/jfif' ||
+              orig.endsWith('.jpg') ||
+              orig.endsWith('.jpeg') ||
+              orig.endsWith('.jfif')
             ? '.jpg'
             : '';
     if (!ext) {
       throw new BadRequestException('Only JPG, PNG, WebP, or JFIF images are supported.');
     }
-    const dir = path.join(process.cwd(), 'uploads', 'stories');
-    fs.mkdirSync(dir, { recursive: true });
-    const fileName = `${randomUUID()}${ext}`;
-    fs.writeFileSync(path.join(dir, fileName), file.buffer);
-    return { imageUrl: `/uploads/stories/${fileName}` };
+
+    const contentType =
+      ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+    const objectPath = `${folder}/${randomUUID()}${ext}`;
+    const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
+
+    const supabaseUrl = (
+      process.env.SUPABASE_URL ||
+      process.env.NEXT_PUBLIC_SUPABASE_URL ||
+      ''
+    ).replace(/\/+$/, '');
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    const bucket = process.env.SUPABASE_COMMUNITY_BUCKET || 'community-media';
+
+    if (!supabaseUrl || !serviceRoleKey) {
+      throw new InternalServerErrorException('Image storage is not configured on the server.');
+    }
+
+    const uploadUrl = `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodedPath}`;
+    const response = await fetch(uploadUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${serviceRoleKey}`,
+        apikey: serviceRoleKey,
+        'Content-Type': contentType,
+        'x-upsert': 'true',
+      },
+      body: new Uint8Array(file.buffer),
+    });
+
+    if (!response.ok) {
+      const details = await response.text().catch(() => '');
+      throw new InternalServerErrorException(
+        `Failed to upload image to storage (${response.status}): ${details || 'unknown error'}`,
+      );
+    }
+
+    const publicUrl = `${supabaseUrl}/storage/v1/object/public/${encodeURIComponent(bucket)}/${encodedPath}`;
+    return { imageUrl: publicUrl };
   }
 
   async saveStoryPhotoUpload(
@@ -180,7 +222,7 @@ export class CommunityService {
     file?: { originalname?: string; mimetype?: string; buffer?: Buffer },
   ) {
     await this.assertStoryAuthor(userId);
-    return this.saveUploadedImageFile(file);
+    return this.saveUploadedImageFile('stories', file);
   }
 
   async savePostPhotoUpload(
@@ -188,9 +230,8 @@ export class CommunityService {
     file?: { originalname?: string; mimetype?: string; buffer?: Buffer },
   ) {
     await this.assertStoryAuthor(userId);
-    return this.saveUploadedImageFile(file);
+    return this.saveUploadedImageFile('posts', file);
   }
-
   async createStory(userId: string, body: Record<string, unknown>) {
     await this.ensureTables();
     const user = await this.assertStoryAuthor(userId);

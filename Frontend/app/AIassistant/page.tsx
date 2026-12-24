@@ -343,14 +343,49 @@ function AIAssistantContent() {
     }
   };
 
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+const compressImageFile = (file: File, maxDim = 1280, quality = 0.72): Promise<File> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve(file);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob || blob.size >= file.size) return resolve(file);
+            resolve(
+              new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), {
+                type: "image/jpeg",
+              })
+            );
+          },
+          "image/jpeg",
+          quality
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
+
+  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
 
-    const normalizedMime = ALLOWED_IMAGE_TYPES.has((file.type || "").toLowerCase()) || /\.(jpe?g|png|webp|jfif)$/i.test(file.name)
-      ? normalizeImageMime(file)
-      : null;
+    const normalizedMime =
+      ALLOWED_IMAGE_TYPES.has((file.type || "").toLowerCase()) ||
+      /\.(jpe?g|png|webp|jfif)$/i.test(file.name)
+        ? normalizeImageMime(file)
+        : null;
     if (!normalizedMime) {
       setBookingError("Please select a valid image (JPEG, PNG, WebP, or JFIF).");
       return;
@@ -359,6 +394,15 @@ function AIAssistantContent() {
       setBookingError("Image size must be between 1 byte and 4 MB.");
       return;
     }
+
+    const fileForUpload =
+      normalizedMime === "image/png" && file.size > 1_200_000
+        ? await compressImageFile(file, 1280, 0.72)
+        : file.size > 1_500_000
+          ? await compressImageFile(file, 1280, 0.72)
+          : file;
+
+    const finalMime = normalizeImageMime(fileForUpload) || normalizedMime;
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -371,12 +415,12 @@ function AIAssistantContent() {
       setBookingError(null);
       setPendingImage({
         base64,
-        mimeType: normalizedMime,
+        mimeType: finalMime,
         previewUrl: result,
         name: file.name,
       });
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(fileForUpload);
   };
 
   useEffect(() => {

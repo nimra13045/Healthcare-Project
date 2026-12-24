@@ -11,11 +11,17 @@ export default function ApplicationDetailsDialog({ id, onClose }: { id: string; 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [cvRetry, setCvRetry] = useState(0);
   const [available, setAvailable] = useState<boolean | null>(null);
   const [downloadsReady, setDownloadsReady] = useState(false);
   const [cvPreviewUrl, setCvPreviewUrl] = useState<string | null>(null);
   const [cvLoading, setCvLoading] = useState(false);
   const [cvError, setCvError] = useState('');
+
+  const handleSafeClose = () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    onClose();
+  };
 
   useEffect(() => {
     const abort = new AbortController();
@@ -37,11 +43,23 @@ export default function ApplicationDetailsDialog({ id, onClose }: { id: string; 
     let objectUrl: string | null = null;
     setCvLoading(true);
     setCvError('');
+    setCvPreviewUrl(null);
     apiFetch(`/internships/applications/${id}/cv`)
       .then(async (response) => {
-        if (!response.ok) throw new Error('CV preview is unavailable or access was denied.');
+        if (!response.ok) {
+          throw new Error(
+            response.status === 503
+              ? 'CV preview service is temporarily unavailable (503). Please try again.'
+              : 'CV preview is unavailable or access was denied.'
+          );
+        }
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
         const blob = await response.blob();
+        if (blob.size === 0) throw new Error('Empty CV response.');
         if (blob.size > 5 * 1024 * 1024) throw new Error('Unexpected CV size.');
+        if (!contentType.includes('pdf') && !contentType.includes('octet-stream')) {
+          throw new Error('CV file is not a PDF.');
+        }
         const pdfBlob = new Blob([blob], { type: 'application/pdf' });
         objectUrl = URL.createObjectURL(pdfBlob);
         if (active) setCvPreviewUrl(objectUrl);
@@ -56,7 +74,7 @@ export default function ApplicationDetailsDialog({ id, onClose }: { id: string; 
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [id, downloadsReady, data?.details?.hasCv]);
+  }, [id, downloadsReady, data?.details?.hasCv, cvRetry]);
 
   async function download() {
     if (!downloadsReady || !data?.details?.hasCv || busy) return;
@@ -73,7 +91,7 @@ export default function ApplicationDetailsDialog({ id, onClose }: { id: string; 
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to download CV.'); }
     finally { setBusy(false); }
   }
-  return <Dialog open fullWidth maxWidth="md" onClose={onClose} slotProps={{ paper: { sx: { borderRadius: 4 } } }}>
+  return <Dialog open fullWidth maxWidth="md" onClose={handleSafeClose} slotProps={{ paper: { sx: { borderRadius: 4 } } }}>
     <DialogTitle sx={{ color: '#15384B', fontWeight: 800 }}>Application details &amp; CV preview</DialogTitle>
     <DialogContent><Stack spacing={2}>
       {loading && <LinearProgress />}
@@ -98,7 +116,14 @@ export default function ApplicationDetailsDialog({ id, onClose }: { id: string; 
                 </Stack>
               </Stack>
               {cvLoading && <LinearProgress />}
-              {cvError && <Alert severity="warning">{cvError}</Alert>}
+              {cvError && (
+                <Alert
+                  severity="warning"
+                  action={<Button size="small" onClick={() => setCvRetry(n => n + 1)}>Retry</Button>}
+                >
+                  {cvError}
+                </Alert>
+              )}
               {cvPreviewUrl && (
                 <Box sx={{ border: '1px solid #CBD5E1', borderRadius: 2, overflow: 'hidden', bgcolor: '#F8FAFC' }}>
                   <iframe
@@ -113,6 +138,6 @@ export default function ApplicationDetailsDialog({ id, onClose }: { id: string; 
         </>}
       </>}
     </Stack></DialogContent>
-    <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+    <DialogActions><Button onClick={handleSafeClose}>Close</Button></DialogActions>
   </Dialog>;
 }
