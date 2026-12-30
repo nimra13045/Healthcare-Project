@@ -2,12 +2,11 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  NotFoundException, InternalServerErrorException
+  InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 
 import { randomUUID } from 'crypto';
-import * as fs from 'fs';
-import * as path from 'path';
 import { DataSource } from 'typeorm';
 import { AiService } from '../ai/ai.service.js';
 import { extractYoutubeId } from '../health-education/health-education.service.js';

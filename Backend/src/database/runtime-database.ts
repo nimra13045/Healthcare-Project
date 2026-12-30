@@ -6,10 +6,15 @@ export function runtimeDatabase(env: Environment, applicationUrl?: string) {
   return {
     url: applicationUrl,
     ssl: { rejectUnauthorized: false },
+    retryAttempts: 5,
+    retryDelay: 1500,
     extra: {
       max: 10,
       connectionTimeoutMillis: 10000,
       idleTimeoutMillis: 30000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
+      allowExitOnIdle: true,
     },
   };
 }
